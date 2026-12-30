@@ -1,0 +1,36 @@
+/* Tideline stage: the harbour rink fills the desktop window, letterboxed. */
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #0a1c26;
+  min-height: 100vh;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+#stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 30%, #173845 0%, #0a1c26 72%);
+}
+
+#rink {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  display: block;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#fallback {
+  color: #a9c4ce;
+  font-style: italic;
+  margin: 10px 0 0;
+  display: none;
+}
