@@ -54,6 +54,7 @@ export function attachInput(canvas, state, handlers) {
     else if (key === 'arrowright' || key === 'd') handlers.onAimNudge(1);
     else if (key === 'arrowup' || key === 'w') handlers.onWeight(0.07);
     else if (key === 'arrowdown' || key === 's') handlers.onWeight(-0.07);
+    else if (key === 'v') handlers.onButton('cycle-venue');
     else if (key === 'r') handlers.onReplay();
     else if (key === 'p') handlers.onPause();
     else if (key === 'h') handlers.onButton('help');

@@ -13,9 +13,16 @@ import { drawStone, drawPlayersAroundStone, drawGulls } from './render-stones-pl
 import { drawScoreboard, drawBottomPanel, drawOverlays, drawAimGuide, isHumanTurn, drillBannerText } from './scoreboard-hud.js';
 import { attachInput, clampAimSpeed, clampAimAngle } from './input-aim-weight.js';
 import { makeGameState, saveProgress, loadProgress, iceForEnd } from './game-state.js';
-import { tournamentOpponent, tournamentRoundName, advanceTournament, makeTournament } from './tournament-bracket.js';
+import { tournamentOpponent, tournamentRoundName, advanceTournament, makeTournament, exhibitionOpponent } from './tournament-bracket.js';
 import { DRILLS, gradeDrillShot } from './drills-challenges.js';
-import { startRecording, recordFrame, stopRecording, makeReplayPlayer, advanceReplay, endRecapLines } from './replay-and-recap.js';
+import { startRecording, recordFrame, stopRecording, makeReplayPlayer, advanceReplay, endRecapLines, replayTrajectoryPoints } from './replay-and-recap.js';
+import { nextVenueId, venueById, venueForRound } from './venues-harbour-scenes.js';
+import { nextHandleSetId, handleSetById } from './stone-handle-sets.js';
+import { makeSeason, playerFixture, recordSeasonRound, seasonPlayoffOpponent, seasonPhaseName } from './season-league-table.js';
+import { evaluateBadges } from './achievements-badges.js';
+import { commentaryForPosition, commentaryForShotResult, endPlanForSkip } from './commentary-ticker.js';
+import { advanceSweepBeat, registerBrushStroke, rhythmEffortCeiling, resetSweepRhythm } from './sweeping-rhythm.js';
+import { recordChartStone, closeChartEnd, weightLineFeedback, makeShotChart } from './shot-chart-recap.js';
 import * as audio from './synth-audio-harbour.js';
 
 const canvas = document.getElementById('rink');
@@ -31,6 +38,16 @@ let lastTimestamp = performance.now();
 function say(message, subMessage = '') {
   state.message = message;
   state.subMessage = subMessage;
+  state.commentary = commentaryForPosition(state);
+}
+
+function awardBadges() {
+  const newly = evaluateBadges(state);
+  if (newly.length) {
+    state.subMessage = `Badge earned: ${newly.map((b) => `${b.icon} ${b.name}`).join(' · ')}`;
+    audio.playHarbourBell(1);
+  }
+  return newly;
 }
 
 function placeStone(team, number, x, y, angle = 0.4) {
@@ -68,16 +85,31 @@ function startMatch(mode) {
     state.opponentName = opponent.name;
     state.difficulty = opponent.difficulty;
     state.totalEnds = state.tournament.round === 2 ? 8 : 6;
+    state.venue = venueForRound(state.tournament.round);
+  } else if (mode === 'season') {
+    if (state.season.champion || state.season.eliminated) state.season = makeSeason();
+    const fixture = playerFixture(state.season);
+    const playoff = state.season.round >= 7 ? seasonPlayoffOpponent(state.season) : null;
+    const opponent = fixture ? fixture.opponent : playoff;
+    state.opponentName = opponent ? opponent.skip : 'Captain Wren Okafor';
+    state.difficulty = opponent && opponent.rating >= 82 ? 2 : opponent && opponent.rating >= 70 ? 1 : 0;
+    state.totalEnds = state.season.round >= 7 ? 8 : 6;
+    state.venue = state.season.round >= 8 ? 'lantern' : state.season.round >= 7 ? 'dusk'
+      : ['dawn', 'snowfall', 'dusk', 'dawn', 'snowfall', 'dusk', 'dawn'][state.season.round];
   } else if (mode === 'exhibition') {
-    state.opponentName = ['Marta Vane', 'Iris Calloway', 'Captain Wren Okafor'][state.difficulty];
+    const opponent = exhibitionOpponent(state.difficulty, state.stats.matchesPlayed);
+    state.opponentName = opponent.name;
   } else if (mode === 'hotseat') {
     state.opponentName = 'Tidewater';
   }
+  state.chart = makeShotChart();
   startEnd();
   const opener = mode === 'tournament'
-    ? `${tournamentRoundName(state.tournament.round)} vs ${state.opponentName}`
-    : mode === 'hotseat' ? 'Reds throw first, Tidewater hold the hammer in reserve'
-    : `Exhibition vs ${state.opponentName}`;
+    ? `${tournamentRoundName(state.tournament.round)} vs ${state.opponentName} · ${venueById(state.venue).name}`
+    : mode === 'season'
+      ? `${seasonPhaseName(state.season)} vs ${state.opponentName} · ${venueById(state.venue).name}`
+      : mode === 'hotseat' ? 'Reds throw first, Tidewater hold the hammer in reserve'
+      : `Exhibition vs ${state.opponentName} · ${venueById(state.venue).name}`;
   say(`${opener}. You hold the hammer.`, 'Call the shot, set the weight, deliver with Space.');
 }
 
@@ -89,6 +121,8 @@ function startEnd() {
   state.ice = iceForEnd(state.end);
   state.turnTeam = state.hammer === 0 ? 1 : 0; // hammer throws last
   state.phase = 'aim';
+  state.shotClock = 45;
+  resetSweepRhythm(state.rhythm);
   setCall('draw');
   maybeScheduleAi();
 }
@@ -214,11 +248,13 @@ function deliver(delivery) {
   state.thrownByTeam[team] += 1;
   state.thrownThisEnd += 1;
   state.phase = 'sliding';
+  state.calledTarget = { x: state.aim.targetX, y: state.aim.targetY, call: state.aim.call };
+  resetSweepRhythm(state.rhythm);
   state.sweepTeam.stamina = Math.min(1, state.sweepTeam.stamina + 0.45);
   startRecording(state.recorder, `${TEAMS[team].short} stone ${number}`);
   if (team === state.humanTeam || state.mode === 'hotseat') state.stats.shots += 1;
   say(`${TEAMS[team].name} deliver — ${describeWeight(delivery.speed)}.`,
-    isHumanTurn(state) || state.mode === 'hotseat' ? 'Hold Space to sweep it home.' : 'Their sweepers are ready…');
+    isHumanTurn(state) || state.mode === 'hotseat' ? 'Tap Space on the brush beat to sweep it home.' : 'Their sweepers are ready…');
 }
 
 function deliverHuman() {
@@ -232,6 +268,12 @@ function maybeScheduleAi() {
   const context = {
     lastStoneOfEnd: state.thrownThisEnd === 15,
     hasHammer: state.hammer === state.turnTeam,
+    plan: endPlanForSkip({
+      scoreDiff: (state.score[state.turnTeam] - state.score[1 - state.turnTeam]),
+      endsLeft: state.totalEnds - state.end,
+      hasHammer: state.hammer === state.turnTeam,
+      stonesLeft: 16 - state.thrownThisEnd,
+    }),
   };
   pendingAiDelivery = chooseAiDelivery(state.stones, state.turnTeam, state.ice,
     state.difficulty, context, Math.random);
@@ -265,6 +307,13 @@ function resolveShot() {
   state.activeStone = null;
   state.sweeping = false;
   const counting = scoreEnd(state.stones.filter((s) => !s.removed));
+  recordChartStone(state.chart, thrown, state.calledTarget ? state.calledTarget.call : state.aim.call);
+  if (state.calledTarget && (thrown.team === state.humanTeam || state.mode === 'hotseat')) {
+    state.lastFeedback = weightLineFeedback(
+      thrown, state.calledTarget.x, state.calledTarget.y, state.calledTarget.call).text;
+  }
+  state.commentary = commentaryForShotResult(thrown, notes, counting);
+  awardBadges();
   const standing = counting.team === -1 ? 'House empty.'
     : `${TEAMS[counting.team].name} sitting ${counting.points}.`;
   if (state.mode === 'drills') {
@@ -292,8 +341,9 @@ function resolveShot() {
   }
   state.turnTeam = state.turnTeam === 0 ? 1 : 0;
   state.phase = 'aim';
+  state.shotClock = 45;
   setCall('draw');
-  say(notes[0] || standing, `Stone ${state.thrownThisEnd + 1} of 16 · ${TEAMS[state.turnTeam].name} to throw${state.thrownThisEnd === 15 ? ' — the hammer stone' : ''}.`);
+  say(notes[0] || standing, `${state.lastFeedback || ''} Stone ${state.thrownThisEnd + 1} of 16 · ${TEAMS[state.turnTeam].name} to throw${state.thrownThisEnd === 15 ? ' — the hammer stone' : ''}.`);
   maybeScheduleAi();
 }
 
@@ -301,8 +351,12 @@ function finishEnd(counting) {
   const result = counting;
   if (result.team !== -1) {
     state.score[result.team] += result.points;
-    if (result.team === state.humanTeam) state.stats.endsWon += 1;
+    if (result.team === state.humanTeam) {
+      state.stats.endsWon += 1;
+      state.stats.bestEnd = Math.max(state.stats.bestEnd || 0, result.points);
+    }
   }
+  closeChartEnd(state.chart);
   state.endScores[state.end - 1] = [
     result.team === 0 ? result.points : 0,
     result.team === 1 ? result.points : 0,
@@ -333,7 +387,25 @@ function finishMatch(lines) {
     audio.playCrowdCheer(true);
   }
   state.phase = 'matchEnd';
-  if (state.mode === 'tournament') {
+  if (state.mode === 'season') {
+    if (state.season.round <= 6) {
+      recordSeasonRound(state.season, won, state.score[0], state.score[1]);
+      if (state.season.round === 7 && !seasonPlayoffOpponent(state.season)) {
+        state.season.eliminated = true;
+      }
+    } else if (state.season.round === 7) {
+      if (won) state.season.round = 8; else state.season.eliminated = true;
+    } else if (won) {
+      state.season.champion = true;
+      state.season.round = 9;
+    } else {
+      state.season.eliminated = true;
+    }
+    say(won
+      ? (state.season.champion ? '👑 SEASON CHAMPIONS — the harbour is yours!' : `Season win ${state.score[0]}–${state.score[1]}. The table moves.`)
+      : `${state.opponentName} take it ${state.score[1]}–${state.score[0]}.`,
+    lines[1]);
+  } else if (state.mode === 'tournament') {
     advanceTournament(state.tournament, won);
     say(won
       ? (state.tournament.trophy ? '🏮 CHAMPIONS — the Lantern Trophy is yours!' : `${tournamentRoundName(state.tournament.round - 1)} won. The harbour roars.`)
@@ -343,6 +415,7 @@ function finishMatch(lines) {
     say(won ? `Harbour Reds win ${state.score[0]}–${state.score[1]}!` : `${state.opponentName} win ${state.score[1]}–${state.score[0]}.`,
       `Shots ${state.stats.shots} · takeouts ${state.stats.takeoutsMade} · draws in house ${state.stats.drawsMade}.`);
   }
+  awardBadges();
   saveProgress(state);
 }
 
@@ -350,7 +423,18 @@ function finishMatch(lines) {
 
 function update(dt) {
   state.time += dt;
+  advanceSweepBeat(state.rhythm, dt);
   if (state.paused || state.shotStaged) return;
+  if (state.phase === 'aim' && state.settings.shotClock && isHumanTurn(state)
+    && state.mode !== 'practice' && state.mode !== 'drills') {
+    state.shotClock -= dt;
+    if (state.shotClock <= 0) {
+      state.shotClock = 45;
+      say('Shot clock expired — the stone goes as called.', 'The harbour keeps to time.');
+      deliverHuman();
+      return;
+    }
+  }
   if (state.replay && state.replay.playing) {
     advanceReplay(state.replay, dt);
     if (!state.replay.playing) state.replay = null;
@@ -378,7 +462,8 @@ function update(dt) {
     let effortTarget = 0;
     if (active && active.moving) {
       if (isHumanTurn(state) || state.mode === 'hotseat') {
-        effortTarget = state.sweeping ? 1 : 0;
+        // Holding sweeps; tapping on the beat sweeps harder.
+        effortTarget = state.sweeping ? rhythmEffortCeiling(state.rhythm) : 0;
       } else {
         // AI sweepers judge the weight: sweep when the stone looks light.
         const speed = Math.hypot(active.vx, active.vy);
@@ -446,11 +531,27 @@ function render() {
   if (!replayFrame) drawAimGuide(ctx, state, predictedPath());
   const counting = scoreEnd(displayStones);
   const countingIds = new Set(counting.counting.map((s) => s.id));
+  if (replayFrame) {
+    // Trajectory trace: gold where the brushes were working.
+    const trace = replayTrajectoryPoints(state.replay);
+    ctx.lineCap = 'round';
+    for (let i = 1; i < trace.length; i++) {
+      const a = worldToScreen(trace[i - 1].x, trace[i - 1].y);
+      const b = worldToScreen(trace[i].x, trace[i].y);
+      ctx.strokeStyle = trace[i].sweeping > 0.3 ? 'rgba(255,196,64,0.85)' : 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = trace[i].sweeping > 0.3 ? 4.5 : 2.4;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
   for (const stone of displayStones) {
     drawStone(ctx, stone, {
       shotRock: counting.shotStone && stone.id === counting.shotStone.id,
       counting: countingIds.has(stone.id),
       time: state.time,
+      handleSet: state.handleSet,
     });
   }
   if (!replayFrame) drawPlayersAroundStone(ctx, state);
@@ -469,7 +570,7 @@ function render() {
     ctx.fillStyle = '#ffc440';
     ctx.font = '700 15px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`▶ REPLAY · ${state.replay.label}`, 640, 144);
+    ctx.fillText(`▶ SLOW-MO REPLAY · ${state.replay.label}`, 640, 144);
   }
   drawScoreboard(ctx, state);
   drawBottomPanel(ctx, state);
@@ -492,8 +593,16 @@ function stageShot(name) {
   state.mode = 'exhibition';
   state.opponentName = 'Iris Calloway';
   state.stones = stagedCluster();
+  state.time = 12.4;
+  state.rhythm.combo = 4;
+  state.rhythm.lastQuality = 'perfect';
+  state.rhythm.lastQualityAt = state.time;
+  state.rhythm.beatPhase = 0.04;
   if (name === 'cover') {
+    state.venue = 'lantern';
+    state.handleSet = 'lantern';
     state.score = [4, 3]; state.end = 6; state.totalEnds = 8; state.hammer = 0;
+    state.endScores = [[2, 0], [0, 1], [1, 0], [0, 2], [1, 0]];
     state.thrownByTeam = [7, 8]; state.turnTeam = 0; state.phase = 'sliding';
     const running = placeStone(0, 8, 22.9, -1.35, 0.8);
     running.moving = true;
@@ -506,18 +615,36 @@ function stageShot(name) {
     state.aim.call = 'draw';
     say('Hammer stone running — sweep it home!', 'HARD! HARD! Curling around the guard for shot rock.');
   } else if (name === 'tactical') {
+    state.venue = 'snowfall';
     state.score = [2, 2]; state.end = 3; state.totalEnds = 8; state.hammer = 1;
+    state.endScores = [[1, 0], [0, 2]];
     state.thrownByTeam = [4, 4]; state.turnTeam = 0; state.phase = 'aim';
     state.aim.call = 'freeze';
     setCall('freeze');
     say('Freeze on their shot rock, or draw behind cover?', 'Tidewater hold the hammer. Stone 9 of 16.');
+  } else if (name === 'season') {
+    state.venue = 'dawn';
+    state.mode = 'season';
+    state.score = [3, 2]; state.end = 5; state.totalEnds = 6; state.hammer = 0;
+    state.endScores = [[1, 0], [0, 1], [2, 0], [0, 1]];
+    state.thrownByTeam = [5, 6]; state.turnTeam = 0; state.phase = 'seasonTable';
+    // A season four rounds deep, so the table tells a story.
+    state.season = makeSeason();
+    recordSeasonRound(state.season, true, 6, 3);
+    recordSeasonRound(state.season, false, 4, 5);
+    recordSeasonRound(state.season, true, 7, 2);
+    recordSeasonRound(state.season, true, 5, 4);
+    say('The Tideline Season — four rounds in, Reds in the playoff places.', 'Eight rinks, seven rounds, semi-finals under the lanterns.');
   } else if (name === 'tournament') {
+    state.venue = 'dawn';
     state.mode = 'tournament';
     state.score = [0, 0]; state.end = 1; state.totalEnds = 6; state.hammer = 0;
     state.thrownByTeam = [0, 0]; state.phase = 'bracket';
     say('The Tideline Trophy — quarter-final morning.', 'Eight rinks, one lantern trophy.');
   } else if (name === 'final') {
+    state.venue = 'dusk';
     state.score = [5, 5]; state.end = 8; state.totalEnds = 8; state.hammer = 0;
+    state.endScores = [[1, 0], [0, 2], [2, 0], [0, 1], [1, 0], [0, 2], [1, 0]];
     state.thrownByTeam = [7, 8]; state.turnTeam = 0; state.phase = 'sliding';
     const running = placeStone(0, 8, 24.6, 0.72, 1.9);
     running.moving = true;
@@ -553,6 +680,18 @@ function onButton(id) {
     case 'help': state.showHelp = !state.showHelp; break;
     case 'mode:exhibition': startMatch('exhibition'); break;
     case 'mode:tournament': state.mode = 'tournament'; state.phase = 'bracket'; break;
+    case 'mode:season': state.mode = 'season'; state.phase = 'seasonTable'; break;
+    case 'start-season-match': startMatch('season'); break;
+    case 'cycle-venue':
+      state.venue = nextVenueId(state.venue);
+      say(`${venueById(state.venue).name}.`, venueById(state.venue).tagline);
+      saveProgress(state);
+      break;
+    case 'cycle-handles':
+      state.handleSet = nextHandleSetId(state.handleSet);
+      say(`${handleSetById(state.handleSet).name} handles on the Reds' granite.`, 'Six club sets to choose from.');
+      saveProgress(state);
+      break;
     case 'mode:drills': setupDrill(0); break;
     case 'mode:hotseat': startMatch('hotseat'); break;
     case 'mode:practice': setupPractice(); break;
@@ -563,7 +702,9 @@ function onButton(id) {
     case 'cycle-difficulty':
       state.difficulty = (state.difficulty + 1) % 3; break;
     case 'continue':
-      if (state.phase === 'matchEnd') setupMenuScene();
+      if (state.phase === 'matchEnd' && state.mode === 'season') state.phase = 'seasonTable';
+      else if (state.phase === 'matchEnd' && state.mode === 'tournament') state.phase = 'bracket';
+      else if (state.phase === 'matchEnd') setupMenuScene();
       else if (state.phase === 'drillResult') setupDrill(state.drillIndex + 1);
       else { state.end += 1; startEnd(); say(`End ${state.end} — ${TEAMS[state.hammer].name} hold the hammer.`, `${state.ice.name}: ${state.ice.note}.`); }
       break;
@@ -604,9 +745,22 @@ attachInput(canvas, state, {
   onDeliver: deliverHuman,
   onSpaceDown() {
     if (state.phase === 'aim') deliverHuman();
-    else if (state.phase === 'sliding') state.sweeping = true;
+    else if (state.phase === 'sliding') {
+      state.sweeping = true;
+      const quality = registerBrushStroke(state.rhythm, state.time);
+      if (quality === 'perfect') {
+        state.stats.perfectSweeps = (state.stats.perfectSweeps || 0) + 1;
+        audio.playBroomSwish(1);
+      }
+    }
   },
-  onSweepStart() { if (state.phase === 'sliding') state.sweeping = true; },
+  onSweepStart() {
+    if (state.phase === 'sliding') {
+      state.sweeping = true;
+      const quality = registerBrushStroke(state.rhythm, state.time);
+      if (quality === 'perfect') state.stats.perfectSweeps = (state.stats.perfectSweeps || 0) + 1;
+    }
+  },
   onSweepEnd() { state.sweeping = false; },
   onReplay() {
     if (state.recorder.frames.length > 4 && state.phase !== 'sliding') {

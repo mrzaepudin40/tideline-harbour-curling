@@ -27,13 +27,34 @@ export function stopRecording(recorder) {
   return recorder.frames.length;
 }
 
-export function makeReplayPlayer(recorder) {
-  return { frames: recorder.frames, index: 0, playing: recorder.frames.length > 4, label: recorder.label };
+export function makeReplayPlayer(recorder, slowMotion = true) {
+  return {
+    frames: recorder.frames,
+    index: 0,
+    playing: recorder.frames.length > 4,
+    label: recorder.label,
+    speed: slowMotion ? 0.42 : 1,
+  };
+}
+
+export function replayTrajectoryPoints(player) {
+  // The delivered stone's path through the replay, for the trace line.
+  if (!player.frames.length) return [];
+  const deliveredId = player.frames[player.frames.length - 1].stones
+    .map((s) => s.id)
+    .find((id) => !player.frames[0].stones.some((s) => s.id === id))
+    || player.frames[player.frames.length - 1].stones.at(-1)?.id;
+  const points = [];
+  for (const frame of player.frames) {
+    const stone = frame.stones.find((s) => s.id === deliveredId);
+    if (stone) points.push({ x: stone.x, y: stone.y, sweeping: frame.sweeping });
+  }
+  return points;
 }
 
 export function advanceReplay(player, dt) {
   if (!player.playing) return null;
-  player.index += dt * 42;
+  player.index += dt * 42 * (player.speed || 1);
   if (player.index >= player.frames.length - 1) {
     player.playing = false;
     return player.frames[player.frames.length - 1];

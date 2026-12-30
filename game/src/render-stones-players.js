@@ -4,12 +4,13 @@
 
 import { SHEET, worldToScreen, seededRandom } from './rink-geometry.js';
 import { TEAMS } from './match-rules-scoring.js';
+import { teamColoursWithHandles } from './stone-handle-sets.js';
 
 export const STONE_PIXELS = 16;
 
 export function drawStone(ctx, stone, options = {}) {
   const p = worldToScreen(stone.x, stone.y);
-  const team = TEAMS[stone.team];
+  const team = teamColoursWithHandles(TEAMS, options.handleSet)[stone.team];
   // Long dawn shadow.
   ctx.fillStyle = 'rgba(20,40,55,0.30)';
   ctx.beginPath();
@@ -28,6 +29,24 @@ export function drawStone(ctx, stone, options = {}) {
   ctx.strokeStyle = 'rgba(15,28,36,0.65)';
   ctx.lineWidth = 1.4;
   ctx.stroke();
+  // Bevelled running band and a polished top face.
+  ctx.strokeStyle = 'rgba(230,242,246,0.5)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, STONE_PIXELS - 2.6, Math.PI * 0.9, Math.PI * 1.75);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(15,28,36,0.45)';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, STONE_PIXELS - 2.6, Math.PI * -0.1, Math.PI * 0.75);
+  ctx.stroke();
+  const face = ctx.createRadialGradient(p.x - 4, p.y - 5, 1, p.x, p.y, STONE_PIXELS - 4);
+  face.addColorStop(0, 'rgba(255,255,255,0.34)');
+  face.addColorStop(0.6, 'rgba(255,255,255,0.05)');
+  face.addColorStop(1, 'rgba(0,0,0,0.12)');
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, STONE_PIXELS - 4, 0, Math.PI * 2);
+  ctx.fill();
   // Speckles in the granite, seeded per stone so they never shimmer.
   const rng = seededRandom(stone.team * 977 + stone.number * 131 + 17);
   for (let i = 0; i < 26; i++) {
@@ -50,11 +69,21 @@ export function drawStone(ctx, stone, options = {}) {
   ctx.fillStyle = handle;
   roundRect(ctx, -10, -4, 20, 8, 4);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  // Grip stripe in the handle set's accent, plus a specular streak.
+  ctx.fillStyle = team.grip || '#f6ead2';
+  ctx.fillRect(-2.2, -4, 4.4, 8);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  roundRect(ctx, -9, -3.4, 15, 2.2, 1.1);
+  ctx.fill();
   ctx.beginPath();
   ctx.arc(6.5, 0, 2.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  // Engraved stone number on the granite shoulder.
+  ctx.fillStyle = 'rgba(240,246,248,0.85)';
+  ctx.font = '700 9px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(stone.number), p.x, p.y + STONE_PIXELS - 2.5);
   if (options.shotRock) {
     const pulse = 3 + Math.sin(options.time * 4) * 1.6;
     ctx.strokeStyle = 'rgba(255,196,64,0.95)';
@@ -90,7 +119,9 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 // A curler from above: coat, hat, broom. `pose` bends the figure to its job.
-export function drawCurler(ctx, x, y, team, pose, time, facing = 1) {
+export function drawCurler(ctx, x, y, team, pose, time, facing = 1, handleSet = 'crimson') {
+  // Coats stay team colours; handle sets dress the granite, not the curlers.
+  void handleSet;
   const colours = TEAMS[team];
   ctx.save();
   ctx.translate(x, y);
@@ -184,21 +215,21 @@ export function drawPlayersAroundStone(ctx, state) {
   const hack = worldToScreen(SHEET.hackX, 0);
   // Deliverer stretched out of the hack while aiming or just released.
   if (state.phase === 'aim' || (state.phase === 'sliding' && active && active.x < 7)) {
-    drawCurler(ctx, hack.x - 38, hack.y - 6, state.turnTeam, 'deliver', state.time, 1);
+    drawCurler(ctx, hack.x - 38, hack.y - 6, state.turnTeam, 'deliver', state.time, 1, state.handleSet);
   }
   // Two sweepers ride either side of a moving stone.
   if (active && active.moving && active.x > SHEET.nearHogX - 1) {
     const p = worldToScreen(active.x, active.y);
     const effort = state.sweepTeam.effort;
     const pose = effort > 0.1 ? 'sweep' : 'skip';
-    drawCurler(ctx, p.x - 6, p.y - 44, active.team, pose, state.time, 1);
-    drawCurler(ctx, p.x - 16, p.y + 46, active.team, pose, state.time + 0.35, 1);
+    drawCurler(ctx, p.x - 6, p.y - 44, active.team, pose, state.time, 1, state.handleSet);
+    drawCurler(ctx, p.x - 16, p.y + 46, active.team, pose, state.time + 0.35, 1, state.handleSet);
     if (effort > 0.15) drawIceSpray(ctx, p, state.time, effort);
   }
   // Skips read the house from either side of the rings.
   const tee = worldToScreen(SHEET.teeX, 0);
-  drawCurler(ctx, tee.x + 58, tee.y - 118, 0, 'skip', state.time, -1);
-  drawCurler(ctx, tee.x + 58, tee.y + 122, 1, 'skip', state.time + 1.2, -1);
+  drawCurler(ctx, tee.x + 58, tee.y - 104, 0, 'skip', state.time, -1, state.handleSet);
+  drawCurler(ctx, tee.x + 58, tee.y + 108, 1, 'skip', state.time + 1.2, -1, state.handleSet);
 }
 
 function drawIceSpray(ctx, p, time, effort) {

@@ -1,1 +1,1 @@
-{"description":"Tideline — a complete harbour-ice curling game for the desktop browser, offline from static files.","license":"MIT","name":"tideline-harbour-curling","private":true,"scripts":{"build":"node main.ts","test":"node tests/tideline.test.mjs"},"type":"module","version":"1.0.0"}
+{"description":"Tideline — a complete harbour-ice curling game for the desktop browser, offline from static files.","license":"MIT","name":"tideline-harbour-curling","private":true,"scripts":{"build":"node main.ts","test":"node tests/tideline.test.mjs"},"type":"module","version":"2.0.0"}

@@ -7,6 +7,9 @@ import { SHEET, distanceToTee, isInHouse, isGuardZone, clamp } from './rink-geom
 import { simulateDelivery, speedForDistance } from './ice-physics-curl.js';
 import { collideStones } from './stone-collisions.js';
 import { scoreEnd } from './match-rules-scoring.js';
+import { endPlanForSkip } from './commentary-ticker.js';
+
+export { endPlanForSkip };
 
 export const SHOT_CALLS = [
   { id: 'draw', label: 'DRAW', hint: 'Slide into the house and sit' },
@@ -46,6 +49,29 @@ export function evaluatePosition(stones, team, context) {
     if (context.hasHammer && result.team === -1) value += 1.1;
     if (context.hasHammer && result.team === team && result.points === 1) value -= 0.7;
   }
+  if (context && context.plan) {
+    // The end plan bends the valuation: a blank is gold with hammer and a
+    // lead, a steal is everything without it, and late in a won match the
+    // empty house beats any counter left standing.
+    const plan = context.plan;
+    if (plan === 'blank-or-deuce') {
+      if (result.team === -1) value += 1.5;
+      if (result.team === team && result.points >= 2) value += 1.2;
+      if (result.team === team && result.points === 1) value -= 0.9;
+    } else if (plan === 'force-the-single') {
+      if (result.team !== team && result.team !== -1 && result.points === 1) value += 0.9;
+      if (result.team === team) value += 1.3; // a steal is even better
+    } else if (plan === 'steal-pressure' || plan === 'steal-or-bust') {
+      if (result.team === team) value += 1.6;
+      if (result.team === -1) value -= 0.6;
+    } else if (plan === 'run-them-out') {
+      if (result.team === -1) value += 1.4;
+      value -= live.filter((s) => s.team !== team && isInHouse(s)).length * 0.5;
+    } else if (plan === 'must-score-two') {
+      if (result.team === team && result.points >= 2) value += 2.2;
+      if (result.team === team && result.points === 1) value -= 1.4;
+    }
+  }
   return value;
 }
 
@@ -63,6 +89,9 @@ export function candidateDeliveries(stones, team, ice) {
   const drawSpots = [
     [SHEET.teeX, 0], [SHEET.teeX - 0.55, 0.45], [SHEET.teeX - 0.55, -0.45],
     [SHEET.teeX + 0.7, 0.35], [SHEET.teeX + 0.7, -0.35], [SHEET.teeX - 1.15, 0],
+    [SHEET.teeX - 0.3, 0.95], [SHEET.teeX - 0.3, -0.95],
+    [SHEET.teeX + 1.15, 0.75], [SHEET.teeX + 1.15, -0.75],
+    [SHEET.teeX - 1.5, 0.6], [SHEET.teeX - 1.5, -0.6],
   ];
   for (const [tx, ty] of drawSpots) {
     for (const turn of [1, -1]) {
@@ -71,11 +100,22 @@ export function candidateDeliveries(stones, team, ice) {
     }
   }
   // Guards: centre and corner, protecting the house mouth.
-  for (const gy of [0, 0.85, -0.85, 1.5, -1.5]) {
+  for (const gy of [0, 0.55, -0.55, 0.85, -0.85, 1.25, -1.25, 1.6, -1.6]) {
     for (const turn of [1, -1]) {
       const gx = SHEET.farHogX + 1.9;
       add('guard', aimAngleAt(gx, gy, -turn * 0.7), speedForDistance(gx - SHEET.hackX, ice) * 0.995, turn,
         gy === 0 ? 'Centre guard' : 'Corner guard');
+      // Tight guard, closer to the house mouth, for burying a counter.
+      const tightX = SHEET.farHogX + 2.9;
+      add('guard', aimAngleAt(tightX, gy * 0.8, -turn * 0.8),
+        speedForDistance(tightX - SHEET.hackX, ice) * 0.995, turn, 'Tight guard');
+    }
+  }
+  // Raises: drive our own guard into the house for shot.
+  for (const own of live.filter((s) => s.team === team && isGuardZone(s))) {
+    for (const turn of [1, -1]) {
+      add('takeout', aimAngleAt(own.x, own.y, -turn * 0.45),
+        speedForDistance(own.x - SHEET.hackX, ice) * 1.18, turn, 'Raise our guard in');
     }
   }
   // Takeouts, freezes and peels on every opponent stone that matters.

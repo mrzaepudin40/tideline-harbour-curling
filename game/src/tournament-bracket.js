@@ -1,6 +1,7 @@
-// The Tideline Trophy: an eight-rink harbour knockout. Seven rival skips with
-// their own styles — the peel-happy ferryman, the draw artist, the blank-end
-// tactician — stand between the Harbour Reds and the lantern trophy.
+// The Tideline Trophy: an eight-rink harbour knockout drawn from a roster
+// of sixteen rival skips, each with a style — the peel-happy ferryman, the
+// draw artist, the blank-end tactician, the port-threader from the outer
+// islands — standing between the Harbour Reds and the lantern trophy.
 
 export const RIVAL_SKIPS = [
   { name: 'Marta Vane', rink: 'Saltmarsh', rating: 62, style: 'Draw artist', difficulty: 0, colour: '#7a5ea8' },
@@ -10,7 +11,25 @@ export const RIVAL_SKIPS = [
   { name: 'Sanna Lindqvist', rink: 'North Quay', rating: 79, style: 'Blank-end tactician', difficulty: 1, colour: '#a85e7a' },
   { name: 'Deacon Moss', rink: 'Chapel Ice', rating: 84, style: 'Takeout machine', difficulty: 2, colour: '#4a4a72' },
   { name: 'Captain Wren Okafor', rink: 'Lantern Fleet', rating: 90, style: 'Complete skip', difficulty: 2, colour: '#b8860b' },
+  { name: 'June Hartley', rink: 'Breakwater', rating: 64, style: 'Corner-guard devotee', difficulty: 0, colour: '#8a5a7a' },
+  { name: 'Felix Marlowe', rink: 'Customs House', rating: 68, style: 'Hit-and-roll merchant', difficulty: 0, colour: '#5a6d8a' },
+  { name: 'Ana Beltrán', rink: 'South Mole', rating: 72, style: 'Port threader', difficulty: 1, colour: '#a86a3b' },
+  { name: 'Hugo Strand', rink: 'Ice House', rating: 76, style: 'Weight perfectionist', difficulty: 1, colour: '#3b6d7a' },
+  { name: 'Priya Nair', rink: 'Signal Hill', rating: 78, style: 'Steal artist', difficulty: 1, colour: '#7a3b5e' },
+  { name: 'Walter Grubb', rink: 'Coal Wharf', rating: 81, style: 'Double takeout hunter', difficulty: 2, colour: '#555c48' },
+  { name: 'Elin Sørensen', rink: 'Fjord Steps', rating: 83, style: 'Ice reader', difficulty: 2, colour: '#4a7a8c' },
+  { name: 'Marcus Bell', rink: 'Bell Buoy', rating: 87, style: 'Hammer bully', difficulty: 2, colour: '#8c4a3b' },
+  { name: 'Yuki Amamiya', rink: 'Outer Islands', rating: 92, style: 'Flawless line caller', difficulty: 2, colour: '#6d5a9e' },
 ];
+
+export function rivalByName(name) {
+  return RIVAL_SKIPS.find((rival) => rival.name === name) || RIVAL_SKIPS[2];
+}
+
+export function exhibitionOpponent(difficulty, seed = 0) {
+  const pool = RIVAL_SKIPS.filter((rival) => rival.difficulty === difficulty);
+  return pool[Math.abs(seed) % pool.length];
+}
 
 export function makeTournament() {
   return {

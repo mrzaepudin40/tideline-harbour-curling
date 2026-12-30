@@ -21,8 +21,8 @@ export const SHEET = {
 export const VIEW = {
   width: 1280,
   height: 720,
-  sheetTop: 118,
-  sheetBottom: 592,
+  sheetTop: 138,
+  sheetBottom: 572,
   sheetLeft: 36,
   sheetRight: 1244,
 };

@@ -1,9 +1,11 @@
 // TIDELINE — Harbour Ice Curling (Node 22, standard library only).
-// A complete curling match on a frozen harbour at dawn: full ends with hammer,
-// free-guard zone and hog-line rules, curling-stone physics with sweeping that
-// bends the line, an AI skip that simulates candidate shots, an eight-rink
-// tournament, twelve drills, hotseat and practice modes, synthesised harbour
-// audio. The game is this directory's game/ folder — plain static files a
+// A complete curling match on a frozen harbour in four venues (dawn, lantern
+// night, snowfall, golden dusk): full ends with hammer, free-guard zone and
+// hog-line rules, curling-stone physics with rhythm sweeping that bends the
+// line, an AI skip that simulates candidate shots to an end plan, a season
+// league, an eight-rink trophy knockout, twenty-four drills, twenty-four
+// badges, hotseat and practice modes, synthesised harbour audio.
+// The game is this directory's game/ folder — plain static files a
 // desktop browser loads offline (game/index.html and its ES modules, no
 // library, no network request). This program hands it in: it copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json,

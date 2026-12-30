@@ -1,9 +1,13 @@
-// Central game state: match, mode, aim, ice conditions that change per end,
-// saved progress (tournament, drills, career stats) in localStorage.
+// Central game state: match, mode, venue, aim, ice conditions that change
+// per end, sweeping rhythm, shot chart, and saved progress (tournament,
+// season league, drills, badges, career stats) in localStorage.
 
 import { makeTournament } from './tournament-bracket.js';
 import { makeSweepTeam } from './sweeping-brush.js';
+import { makeSweepRhythm } from './sweeping-rhythm.js';
 import { makeShotRecorder } from './replay-and-recap.js';
+import { makeSeason } from './season-league-table.js';
+import { makeShotChart } from './shot-chart-recap.js';
 
 export const ICE_CONDITIONS = [
   { name: 'Fresh pebble', frictionScale: 1.0, note: 'Keen ice, honest curl' },
@@ -11,12 +15,15 @@ export const ICE_CONDITIONS = [
   { name: 'Worn pebble', frictionScale: 0.95, note: 'Quick and straighter' },
   { name: 'Harbour mist', frictionScale: 1.03, note: 'Frost forming, watch the weight' },
   { name: 'Polished lanes', frictionScale: 0.92, note: 'Fast ice, curls late' },
+  { name: 'Snow dusting', frictionScale: 1.09, note: 'Slow and grippy, sweep early' },
+  { name: 'Lantern glaze', frictionScale: 0.9, note: 'Glass under the lights, feather it' },
+  { name: 'Tide crack sheen', frictionScale: 0.97, note: 'A sheen off the harbour, curls true' },
 ];
 
 export function makeGameState() {
   return {
-    mode: 'menu',           // menu | exhibition | tournament | drills | hotseat | practice
-    phase: 'menu',          // menu | aim | sliding | aiThink | endRecap | matchEnd | bracket | drillResult
+    mode: 'menu',           // menu | exhibition | tournament | season | drills | hotseat | practice
+    phase: 'menu',          // menu | aim | sliding | aiThink | endRecap | matchEnd | bracket | seasonTable | drillResult
     stones: [],
     end: 1,
     totalEnds: 8,
@@ -29,20 +36,32 @@ export function makeGameState() {
     humanTeam: 0,
     difficulty: 1,
     opponentName: 'Tidewater',
+    venue: 'dawn',
+    handleSet: 'crimson',
     aim: { angle: 0, speed: 5.3, turn: 1, call: 'draw', targetX: 27, targetY: 0 },
     sweeping: false,
     sweepTeam: makeSweepTeam(),
+    rhythm: makeSweepRhythm(),
     activeStone: null,
     message: 'Welcome to the harbour sheet.',
     subMessage: 'Choose a mode to begin.',
+    commentary: '',
+    lastFeedback: '',
     history: [],
     recorder: makeShotRecorder(),
     replay: null,
     tournament: makeTournament(),
+    season: makeSeason(),
     drillIndex: 0,
     drillProgress: {},
-    stats: { shots: 0, drawsMade: 0, takeoutsMade: 0, endsWon: 0, matchesWon: 0, matchesPlayed: 0 },
-    settings: { sound: true, prediction: true, speed: 1 },
+    badges: [],
+    chart: makeShotChart(),
+    shotClock: 45,
+    stats: {
+      shots: 0, drawsMade: 0, takeoutsMade: 0, endsWon: 0,
+      matchesWon: 0, matchesPlayed: 0, bestEnd: 0, perfectSweeps: 0,
+    },
+    settings: { sound: true, prediction: true, speed: 1, shotClock: true },
     ice: ICE_CONDITIONS[0],
     time: 0,
     shotStaged: null,
@@ -54,28 +73,37 @@ export function makeGameState() {
   };
 }
 
-const SAVE_KEY = 'tideline-harbour-curling-v1';
+const SAVE_KEY = 'tideline-harbour-curling-v2';
+const LEGACY_SAVE_KEY = 'tideline-harbour-curling-v1';
 
 export function saveProgress(state) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       tournament: state.tournament,
+      season: state.season,
       drillProgress: state.drillProgress,
+      badges: state.badges,
       stats: state.stats,
       settings: state.settings,
+      venue: state.venue,
+      handleSet: state.handleSet,
     }));
   } catch (err) { /* private mode: play on without saving */ }
 }
 
 export function loadProgress(state) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
     if (!raw) return state;
     const saved = JSON.parse(raw);
     if (saved.tournament) state.tournament = saved.tournament;
+    if (saved.season) state.season = { ...makeSeason(), ...saved.season };
     if (saved.drillProgress) state.drillProgress = saved.drillProgress;
+    if (saved.badges) state.badges = saved.badges;
     if (saved.stats) state.stats = { ...state.stats, ...saved.stats };
     if (saved.settings) state.settings = { ...state.settings, ...saved.settings };
+    if (saved.venue) state.venue = saved.venue;
+    if (saved.handleSet) state.handleSet = saved.handleSet;
   } catch (err) { /* corrupted save: start fresh */ }
   return state;
 }
