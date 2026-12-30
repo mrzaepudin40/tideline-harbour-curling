@@ -16,6 +16,12 @@ import { badgeProgress, nextBadgeHint } from './achievements-badges.js';
 import { commentaryForPosition } from './commentary-ticker.js';
 import { rhythmLabel } from './sweeping-rhythm.js';
 import { shotChartPoints, chartSummaryLine } from './shot-chart-recap.js';
+import { careerSummaryLine, careerHonoursLine, careerOpponent, careerDivision } from './career-divisions.js';
+import { labSummaryLine, labPresetPositions } from './shot-lab-designer.js';
+import { tacticsOfferForEnd, describeTacticCard } from './tactics-cards.js';
+import { playByPlayLines } from './play-by-play-feed.js';
+import { buildMatchReport, matchReportHeadline } from './match-report-card.js';
+import { wearSummaryLine } from './ice-wear-map.js';
 
 const INK = '#eef6f8';
 const MUTED = '#a9c4ce';
@@ -77,17 +83,19 @@ export function drawScoreboard(ctx, state) {
   // Title block.
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
-  ctx.font = '700 31px Georgia, serif';
-  ctx.fillText('TIDELINE', 30, 42);
+  ctx.font = '700 35px Georgia, serif';
+  ctx.fillText('TIDELINE', 28, 44);
   ctx.fillStyle = GOLD;
-  ctx.font = 'italic 600 15px Georgia, serif';
-  ctx.fillText(`Harbour Ice Curling · ${venueById(state.venue).name}`, 32, 64);
+  ctx.font = 'italic 600 16px Georgia, serif';
+  ctx.fillText(`Harbour Ice Curling · ${venueById(state.venue).name}`, 30, 66);
   ctx.fillStyle = MUTED;
-  ctx.font = '13px Georgia, serif';
+  ctx.font = '13.5px Georgia, serif';
   const modeText = state.mode === 'tournament'
     ? `Tideline Trophy · ${tournamentRoundName(state.tournament.round)}`
     : state.mode === 'season' ? `Tideline Season · ${seasonPhaseName(state.season)}`
-    : state.mode === 'drills' ? `Harbour Drills · ${totalLanterns(state.drillProgress)}/72 lanterns`
+    : state.mode === 'career' ? `Tideline Career · ${careerDivision(state.career).name}`
+    : state.mode === 'drills' ? `Harbour Drills · ${totalLanterns(state.drillProgress)}/108 lanterns`
+    : state.mode === 'shotlab' ? 'Shot Lab — design the puzzle'
     : state.mode === 'hotseat' ? 'Two skips, one sheet'
     : state.mode === 'practice' ? 'Practice ice'
     : `Exhibition vs ${state.opponentName}`;
@@ -101,12 +109,12 @@ export function drawScoreboard(ctx, state) {
     const nameX = left ? 416 : 864;
     ctx.textAlign = left ? 'left' : 'right';
     ctx.fillStyle = team.light;
-    ctx.font = '700 17px Georgia, serif';
+    ctx.font = '700 19px Georgia, serif';
     const displayName = team.id === 1 && state.mode !== 'hotseat' ? state.opponentName.toUpperCase() : team.name.toUpperCase();
     ctx.fillText(displayName.slice(0, 18), nameX, 36);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 46px Georgia, serif';
-    ctx.fillText(String(state.score[team.id]), left ? 416 : 864, 84);
+    ctx.font = '700 54px Georgia, serif';
+    ctx.fillText(String(state.score[team.id]), left ? 416 : 864, 88);
     // Stones remaining as granite pips, two rows of four beside the score.
     const remaining = 8 - state.thrownByTeam[team.id];
     for (let i = 0; i < 8; i++) {
@@ -131,10 +139,10 @@ export function drawScoreboard(ctx, state) {
   // End indicator, centre.
   ctx.textAlign = 'center';
   ctx.fillStyle = GOLD;
-  ctx.font = '700 19px Georgia, serif';
-  ctx.fillText(endLabel(state.end, state.totalEnds), 640, 34);
-  ctx.fillStyle = MUTED;
-  ctx.font = '12.5px Georgia, serif';
+  ctx.font = '700 20px Georgia, serif';
+  ctx.fillText(endLabel(state.end, state.totalEnds), 640, 36);
+  ctx.fillStyle = INK;
+  ctx.font = '700 13.5px Georgia, serif';
   const shotText = counting.team === -1 ? 'House empty'
     : `${TEAMS[counting.team].short} sitting ${counting.points}`;
   ctx.fillText(shotText, 640, 51);
@@ -230,21 +238,22 @@ export function drawBottomPanel(ctx, state) {
   // Skip's message.
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
-  ctx.font = '700 20px Georgia, serif';
-  wrapText(ctx, state.message, 30, 634, 440, 23, 2);
+  ctx.font = '700 22px Georgia, serif';
+  wrapText(ctx, state.message, 30, 632, 440, 24, 2);
   ctx.fillStyle = MUTED;
-  ctx.font = 'italic 14px Georgia, serif';
-  wrapText(ctx, state.subMessage, 30, 676, 440, 18, 2);
-  // Commentary ticker: the skip's read of the end, always running.
+  ctx.font = 'italic 14.5px Georgia, serif';
+  wrapText(ctx, state.subMessage, 30, 672, 440, 18, 2);
+  // Play-by-play feed: the last stone called back, then the skip's read.
   ctx.fillStyle = 'rgba(255,196,64,0.16)';
   ctx.beginPath();
-  ctx.roundRect(28, 692, 444, 20, 6);
+  ctx.roundRect(28, 686, 444, 26, 6);
   ctx.fill();
   ctx.fillStyle = GOLD;
   ctx.font = '700 11.5px Georgia, serif';
-  const ticker = state.commentary || commentaryForPosition(state);
+  const feedLines = playByPlayLines(state.feed, 1);
+  const ticker = feedLines[0] || state.commentary || commentaryForPosition(state);
   const tickerText = `🎙 ${ticker}`;
-  ctx.fillText(tickerText.length > 74 ? `${tickerText.slice(0, 73)}…` : tickerText, 36, 706);
+  ctx.fillText(tickerText.length > 74 ? `${tickerText.slice(0, 73)}…` : tickerText, 36, 703);
   // Called-shot buttons.
   const callY = 604;
   SHOT_CALLS.forEach((call, i) => {
@@ -281,9 +290,9 @@ export function drawBottomPanel(ctx, state) {
   }
   ctx.fillStyle = INK;
   ctx.font = '700 13px Georgia, serif';
-  ctx.fillText(`${describeWeight(state.aim.speed)} · ${state.aim.turn > 0 ? 'in-turn ↻' : 'out-turn ↺'}`, meterX, 656);
+  ctx.fillText(`${describeWeight(state.aim.speed)} · ${state.aim.turn > 0 ? 'in-turn ↻' : 'out-turn ↺'} · spin ${(state.aim.spin || 1).toFixed(2)}×`, meterX, 656);
   // Sweeping rhythm beat: tap Space as the pulse crosses the gold zone.
-  const beatX = meterX + 168;
+  const beatX = meterX + 216;
   ctx.textAlign = 'left';
   ctx.fillStyle = MUTED;
   ctx.font = '11px Georgia, serif';
@@ -300,7 +309,9 @@ export function drawBottomPanel(ctx, state) {
   if (rhythmText) {
     ctx.fillStyle = state.rhythm.lastQuality === 'perfect' ? GOLD : INK;
     ctx.font = '700 11.5px Georgia, serif';
-    ctx.fillText(rhythmText, beatX + 74, 642);
+    ctx.textAlign = 'right';
+    ctx.fillText(rhythmText, meterX + meterW, 642);
+    ctx.textAlign = 'left';
   }
   // Sweep stamina.
   ctx.textAlign = 'right';
@@ -317,17 +328,20 @@ export function drawBottomPanel(ctx, state) {
   drawButton(ctx, state, 'deliver', 992, 608, 258, 46,
     canDeliver ? 'DELIVER THE STONE  ⏎' : state.phase === 'sliding' ? 'SWEEP ON THE BEAT!  ␣' : '…',
     { primary: canDeliver, fontSize: 17 });
-  drawButton(ctx, state, 'toggle-prediction', 992, 664, 82, 34, state.settings.prediction ? 'LINE ON' : 'LINE OFF', { fontSize: 12 });
-  drawButton(ctx, state, 'toggle-sound', 1082, 664, 82, 34, state.settings.sound ? 'SOUND ON' : 'MUTED', { fontSize: 12 });
-  drawButton(ctx, state, 'help', 1172, 664, 78, 34, 'HELP', { fontSize: 12 });
+  drawButton(ctx, state, 'toggle-prediction', 992, 664, 78, 34, state.settings.prediction ? 'LINE ON' : 'LINE OFF', { fontSize: 11.5 });
+  drawButton(ctx, state, 'toggle-sound', 1076, 664, 78, 34, state.settings.sound ? 'SOUND ON' : 'MUTED', { fontSize: 11.5 });
+  // Rotation dial buttons: how hard the delivered stone will curl.
+  drawButton(ctx, state, 'spin:-', 1160, 664, 42, 34, 'SPIN −', { fontSize: 11.5 });
+  drawButton(ctx, state, 'spin:+', 1208, 664, 42, 34, 'SPIN +', { fontSize: 11.5 });
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(169,196,206,0.75)';
   ctx.font = '11px Georgia, serif';
-  ctx.fillText('Q/E turn · 1–5 call · V venue · H help', 992, 712);
+  ctx.fillText('Q/E turn · Z/X spin · 1–5 call · V venue · H help', 992, 712);
 }
 
 export function isHumanTurn(state) {
-  if (state.mode === 'hotseat' || state.mode === 'practice' || state.mode === 'drills') return true;
+  if (state.mode === 'hotseat' || state.mode === 'practice' || state.mode === 'drills'
+    || state.mode === 'shotlab') return true;
   return state.turnTeam === state.humanTeam;
 }
 
@@ -368,19 +382,27 @@ export function drawAimGuide(ctx, state, predictedPath) {
     ctx.arc(endP.x, endP.y, 17, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // Target marker where the skip holds the broom.
+  // Target marker where the skip holds the broom: crosshair inside a
+  // pulsing gold ring so the called spot reads at any size.
   const target = worldToScreen(state.aim.targetX, state.aim.targetY);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.6;
+  const pulse = 19 + Math.sin(state.time * 4.2) * 4;
+  ctx.strokeStyle = 'rgba(255,196,64,0.45)';
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(target.x - 13, target.y);
-  ctx.lineTo(target.x + 13, target.y);
-  ctx.moveTo(target.x, target.y - 13);
-  ctx.lineTo(target.x, target.y + 13);
+  ctx.arc(target.x, target.y, pulse + 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(target.x - 14, target.y);
+  ctx.lineTo(target.x + 14, target.y);
+  ctx.moveTo(target.x, target.y - 14);
+  ctx.lineTo(target.x, target.y + 14);
   ctx.stroke();
   ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3.4;
   ctx.beginPath();
-  ctx.arc(target.x, target.y, 19, 0, Math.PI * 2);
+  ctx.arc(target.x, target.y, pulse, 0, Math.PI * 2);
   ctx.stroke();
   // The stone waiting in the hack.
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -389,10 +411,35 @@ export function drawAimGuide(ctx, state, predictedPath) {
   ctx.fill();
 }
 
+// The called-shot banner over the sheet: call, hammer and end in one
+// glance — the sport's own language, big enough for a thumbnail.
+export function drawCalledShotBanner(ctx, state) {
+  if (!['aim', 'sliding', 'aiThink'].includes(state.phase)) return;
+  if (state.mode === 'menu') return;
+  const call = SHOT_CALLS.find((c) => c.id === state.aim.call);
+  const hammerTeam = TEAMS[state.hammer];
+  const text = `${call ? call.label : 'DRAW'} CALLED · ${hammerTeam.short} HAMMER · END ${state.end}/${state.totalEnds}`;
+  ctx.font = '700 19px Georgia, serif';
+  const width = ctx.measureText(text).width + 44;
+  const x = 640 - width / 2;
+  ctx.fillStyle = 'rgba(8,24,33,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(x, 142, width, 34, 17);
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 640, 165);
+}
+
 export function drawOverlays(ctx, state) {
   if (state.phase === 'menu') drawMenuOverlay(ctx, state);
   if (state.phase === 'bracket') drawBracketOverlay(ctx, state);
   if (state.phase === 'seasonTable') drawSeasonTableOverlay(ctx, state);
+  if (state.phase === 'careerTable') drawCareerOverlay(ctx, state);
+  if (state.phase === 'lab') drawShotLabOverlay(ctx, state);
   if (state.phase === 'endRecap' || state.phase === 'matchEnd' || state.phase === 'drillResult') {
     drawRecapOverlay(ctx, state);
   }
@@ -408,41 +455,43 @@ export function drawOverlays(ctx, state) {
 }
 
 function drawMenuOverlay(ctx, state) {
-  panel(ctx, 64, 132, 552, 452, 0.94);
+  panel(ctx, 52, 126, 576, 464, 0.94);
   ctx.textAlign = 'left';
   ctx.fillStyle = GOLD;
-  ctx.font = 'italic 600 16px Georgia, serif';
-  ctx.fillText(`${venueById(state.venue).tagline}. Eight stones, one hammer.`, 92, 164);
+  ctx.font = 'italic 600 14.5px Georgia, serif';
+  wrapText(ctx, `${venueById(state.venue).tagline}. Eight stones, one hammer.`, 80, 154, 520, 17, 1);
   ctx.fillStyle = INK;
-  ctx.font = '700 38px Georgia, serif';
-  ctx.fillText('TIDELINE', 92, 202);
-  ctx.font = '14.5px Georgia, serif';
+  ctx.font = '700 36px Georgia, serif';
+  ctx.fillText('TIDELINE', 80, 190);
+  ctx.font = '14px Georgia, serif';
   ctx.fillStyle = MUTED;
-  wrapText(ctx, 'A complete curling match on harbour ice: call the shot, set the weight, feel the stone curl late, and sweep it home past the guards.', 92, 226, 496, 19, 2);
+  wrapText(ctx, 'A complete curling match on harbour ice: call the shot, set weight and spin, feel the stone curl late, sweep it home past the guards.', 80, 212, 520, 18, 2);
   const badges = badgeProgress(state);
   const modes = [
     ['mode:exhibition', `EXHIBITION vs ${RIVAL_SKIPS.length} RIVAL SKIPS`],
-    ['mode:tournament', `TIDELINE TROPHY — ${tournamentRoundName(state.tournament.round)}`],
+    ['mode:career', `TIDELINE CAREER — ${careerDivision(state.career).name.toUpperCase()}`],
     ['mode:season', `TIDELINE SEASON — ${seasonPhaseName(state.season)}`],
-    ['mode:drills', `HARBOUR DRILLS — ${totalLanterns(state.drillProgress)}/72 LANTERNS`],
+    ['mode:tournament', `TIDELINE TROPHY — ${tournamentRoundName(state.tournament.round)}`],
+    ['mode:drills', `HARBOUR DRILLS — ${totalLanterns(state.drillProgress)}/108 LANTERNS`],
+    ['mode:shotlab', 'SHOT LAB — DESIGN THE PUZZLE'],
     ['mode:hotseat', 'TWO SKIPS (HOTSEAT)'],
     ['mode:practice', `PRACTICE ICE · BADGES ${badges.earned}/${badges.total}`],
   ];
   modes.forEach(([id, label], i) => {
-    drawButton(ctx, state, id, 92, 272 + i * 42, 496, 35, label, { fontSize: 14.5, primary: i === 0 });
+    drawButton(ctx, state, id, 80, 246 + i * 36, 520, 30, label, { fontSize: 13.5, primary: i === 0 });
   });
   ctx.textAlign = 'left';
   ctx.fillStyle = MUTED;
-  ctx.font = '13px Georgia, serif';
-  ctx.fillText(`Ends: ${state.totalEnds} (click)`, 92, 548);
-  addButton(state, 'cycle-ends', 84, 530, 140, 28);
-  ctx.fillText(`AI: ${['Club', 'County', 'Championship'][state.difficulty]} (click)`, 238, 548);
-  addButton(state, 'cycle-difficulty', 230, 530, 150, 28);
-  ctx.fillText(`Venue: ${venueById(state.venue).name} (V)`, 402, 548);
-  addButton(state, 'cycle-venue', 394, 530, 200, 28);
-  ctx.font = 'italic 12.5px Georgia, serif';
-  ctx.fillText(`Handles: ${handleSetById(state.handleSet).name} (click) · ${nextBadgeHint(state)}`, 92, 572);
-  addButton(state, 'cycle-handles', 84, 554, 230, 24);
+  ctx.font = '12.5px Georgia, serif';
+  ctx.fillText(`Ends: ${state.totalEnds} (click)`, 80, 552);
+  addButton(state, 'cycle-ends', 72, 536, 130, 26);
+  ctx.fillText(`AI: ${['Club', 'County', 'Championship'][state.difficulty]} (click)`, 216, 552);
+  addButton(state, 'cycle-difficulty', 208, 536, 160, 26);
+  ctx.fillText(`Venue: ${venueById(state.venue).name} (V)`, 390, 552);
+  addButton(state, 'cycle-venue', 382, 536, 220, 26);
+  ctx.font = 'italic 12px Georgia, serif';
+  ctx.fillText(`Handles: ${handleSetById(state.handleSet).name} (click) · ${nextBadgeHint(state)}`, 80, 576);
+  addButton(state, 'cycle-handles', 72, 560, 240, 24);
 }
 
 function drawBracketOverlay(ctx, state) {
@@ -545,27 +594,147 @@ function drawSeasonTableOverlay(ctx, state) {
   drawButton(ctx, state, 'back-menu', 426, 536, 170, 40, 'BACK', { fontSize: 15 });
 }
 
+// The career board: division ladder, season points, the rivalry that
+// follows you up the harbour, and honours on the clubhouse wall.
+function drawCareerOverlay(ctx, state) {
+  panel(ctx, 52, 132, 620, 452, 0.96);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = GOLD;
+  ctx.font = 'italic 600 15px Georgia, serif';
+  ctx.fillText('Season after season up the harbour ladder.', 80, 162);
+  ctx.fillStyle = INK;
+  ctx.font = '700 30px Georgia, serif';
+  ctx.fillText('THE TIDELINE CAREER', 80, 196);
+  ctx.font = '15px Georgia, serif';
+  ctx.fillStyle = GOLD;
+  wrapText(ctx, careerSummaryLine(state.career), 80, 228, 560, 20, 2);
+  ctx.fillStyle = MUTED;
+  ctx.font = '14px Georgia, serif';
+  ctx.fillText(careerHonoursLine(state.career), 80, 272);
+  const opponent = careerOpponent(state.career);
+  ctx.fillStyle = INK;
+  ctx.font = '15.5px Georgia, serif';
+  wrapText(ctx, `Next: ${opponent.name} of ${opponent.rink} — ${opponent.style.toLowerCase()}, rated ${opponent.rating}, at ${venueById(state.venue).name}.`,
+    80, 304, 560, 21, 2);
+  // The division ladder, your rung lit.
+  ctx.font = '700 13px Georgia, serif';
+  ['Harbour League', 'County Division', 'Championship', 'Lantern Premier'].forEach((name, i) => {
+    const y = 356 + i * 24;
+    ctx.fillStyle = i === state.career.division ? 'rgba(255,196,64,0.20)' : 'rgba(255,255,255,0.04)';
+    ctx.beginPath();
+    ctx.roundRect(76, y - 16, 300, 21, 5);
+    ctx.fill();
+    ctx.fillStyle = i === state.career.division ? GOLD : MUTED;
+    ctx.fillText(`${i === state.career.division ? '▶' : '·'} ${name}`, 86, y);
+  });
+  ctx.fillStyle = MUTED;
+  ctx.font = '13.5px Georgia, serif';
+  const history = state.career.history.slice(-4);
+  if (history.length) {
+    ctx.fillText('Clubhouse wall:', 396, 356);
+    history.forEach((line, i) => wrapText(ctx, `· ${line}`, 396, 380 + i * 30, 256, 15, 2));
+  } else {
+    wrapText(ctx, 'Eight matches a season. Fourteen points and you go up a division; four or fewer and you drop. One rival keeps finding you.', 396, 356, 256, 19, 4);
+  }
+  drawButton(ctx, state, 'start-career-match', 80, 520, 330, 42, 'TAKE THE ICE', { primary: true, fontSize: 16 });
+  drawButton(ctx, state, 'back-menu', 426, 520, 170, 42, 'BACK', { fontSize: 15 });
+}
+
+// The Shot Lab bench: place stones with the mouse, load a preset puzzle,
+// read the position code, then throw one stone at your own design.
+function drawShotLabOverlay(ctx, state) {
+  panel(ctx, 52, 132, 470, 300, 0.95);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = GOLD;
+  ctx.font = 'italic 600 15px Georgia, serif';
+  ctx.fillText('Design the house. Throw one stone. Share the code.', 76, 162);
+  ctx.fillStyle = INK;
+  ctx.font = '700 29px Georgia, serif';
+  ctx.fillText('🧪 THE SHOT LAB', 76, 196);
+  ctx.fillStyle = MUTED;
+  ctx.font = '13.5px Georgia, serif';
+  const preset = labPresetPositions()[state.lab.presetIndex];
+  wrapText(ctx, `Preset: ${preset.name} — ${preset.task}. Click the sheet to place a ${state.lab.placingTeam === 0 ? 'RED' : 'TEAL'} stone.`,
+    76, 222, 424, 18, 3);
+  ctx.fillStyle = GOLD;
+  ctx.font = '700 13px Georgia, serif';
+  wrapText(ctx, labSummaryLine(state.lab), 76, 272, 424, 17, 2);
+  const buttons = [
+    ['lab:team', state.lab.placingTeam === 0 ? 'PLACE: RED' : 'PLACE: TEAL'],
+    ['lab:preset', 'NEXT PRESET'],
+    ['lab:undo', 'UNDO STONE'],
+    ['lab:clear', 'CLEAR'],
+  ];
+  buttons.forEach(([id, label], i) => {
+    drawButton(ctx, state, id, 76 + (i % 2) * 216, 306 + Math.floor(i / 2) * 42, 208, 34, label, { fontSize: 13 });
+  });
+  drawButton(ctx, state, 'lab:throw', 76, 392, 424, 36, 'THROW ONE STONE AT IT  ⏎', { primary: true, fontSize: 15 });
+}
+
 function drawRecapOverlay(ctx, state) {
-  panel(ctx, 330, 186, 620, 320, 0.96);
+  panel(ctx, 290, 150, 700, 404, 0.96);
   ctx.textAlign = 'center';
   ctx.fillStyle = GOLD;
   ctx.font = 'italic 600 15px Georgia, serif';
-  ctx.fillText(state.phase === 'matchEnd' ? 'The harbour bell rings' : state.phase === 'drillResult' ? 'Drill complete' : 'End complete', 560, 226);
+  ctx.fillText(state.phase === 'matchEnd' ? matchReportHeadline(state)
+    : state.phase === 'drillResult' ? 'Drill complete' : 'End complete', 560, 184);
   ctx.fillStyle = INK;
-  ctx.font = '700 28px Georgia, serif';
-  wrapTextCentered(ctx, state.message, 560, 264, 400, 32, 3);
+  ctx.font = '700 26px Georgia, serif';
+  wrapTextCentered(ctx, state.message, 560, 218, 430, 30, 2);
   ctx.fillStyle = MUTED;
-  ctx.font = '15.5px Georgia, serif';
-  wrapTextCentered(ctx, state.subMessage, 560, 366, 400, 21, 3);
-  if (state.lastFeedback) {
+  ctx.font = '14.5px Georgia, serif';
+  wrapTextCentered(ctx, state.subMessage, 560, 282, 430, 20, 2);
+  drawShotChartCard(ctx, state, 862, 252, 72);
+  if (state.phase === 'matchEnd') {
+    // The match report card: percentages, turning point, promises kept.
+    const report = buildMatchReport(state);
+    ctx.textAlign = 'left';
     ctx.fillStyle = GOLD;
-    ctx.font = 'italic 600 14px Georgia, serif';
-    wrapTextCentered(ctx, state.lastFeedback, 560, 424, 400, 19, 2);
+    ctx.font = '700 13px Georgia, serif';
+    ctx.fillText('📋 MATCH REPORT', 330, 330);
+    ctx.fillStyle = INK;
+    ctx.font = '13.5px Georgia, serif';
+    report.lines.slice(0, 6).forEach((line, i) => {
+      wrapText(ctx, line, 330, 354 + i * 21, 620, 17, 1);
+    });
+    const feed = playByPlayLines(state.feed, 1);
+    if (feed[0]) {
+      ctx.fillStyle = MUTED;
+      ctx.font = 'italic 12.5px Georgia, serif';
+      wrapText(ctx, `🎙 ${feed[0]}`, 330, 488, 620, 16, 1);
+    }
+    drawButton(ctx, state, 'continue', 500, 502, 280, 42, 'BACK TO THE CLUBHOUSE', { primary: true, fontSize: 15 });
+  } else if (state.phase === 'endRecap') {
+    // Tactics cards: pick the plan for the next end.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = GOLD;
+    ctx.font = '700 13px Georgia, serif';
+    ctx.fillText(`🃏 PICK THE PLAN FOR END ${state.end + 1} — ${wearSummaryLine(state.wearMap)}`, 330, 330);
+    tacticsOfferForEnd(state.end + 1).forEach((card, i) => {
+      const x = 330 + i * 212;
+      drawButton(ctx, state, `tactic:${card.id}`, x, 346, 204, 92, '',
+        { active: state.tactic && state.tactic.id === card.id });
+      ctx.textAlign = 'left';
+      ctx.fillStyle = INK;
+      ctx.font = '700 14.5px Georgia, serif';
+      ctx.fillText(`${card.icon} ${card.name}`, x + 12, 372);
+      ctx.fillStyle = MUTED;
+      ctx.font = '11.5px Georgia, serif';
+      wrapText(ctx, card.blurb, x + 12, 392, 182, 14, 3);
+    });
+    ctx.fillStyle = MUTED;
+    ctx.font = 'italic 12px Georgia, serif';
+    ctx.fillText(describeTacticCard(state.tactic), 330, 464);
+    drawButton(ctx, state, 'continue', 500, 478, 280, 42, 'NEXT END', { primary: true, fontSize: 16 });
+  } else {
+    if (state.lastFeedback) {
+      ctx.fillStyle = GOLD;
+      ctx.font = 'italic 600 14px Georgia, serif';
+      ctx.textAlign = 'center';
+      wrapTextCentered(ctx, state.lastFeedback, 560, 420, 430, 19, 2);
+    }
+    drawButton(ctx, state, 'continue', 420, 478, 280, 44, 'NEXT DRILL', { primary: true, fontSize: 16 });
   }
-  drawShotChartCard(ctx, state, 838, 318, 78);
-  const label = state.phase === 'matchEnd' ? 'BACK TO THE CLUBHOUSE'
-    : state.phase === 'drillResult' ? 'NEXT DRILL' : 'NEXT END';
-  drawButton(ctx, state, 'continue', 420, 448, 280, 44, label, { primary: true, fontSize: 16 });
 }
 
 // Mini house with every charted stone of the end, numbered in throw order.
@@ -645,12 +814,17 @@ function drawHelpOverlay(ctx, state) {
     'show the predicted curl; the stone bends late as it slows.',
     'WEIGHT — ↑ ↓ or the mouse wheel. Guard, draw, hack, takeout.',
     'TURN — Q / E choose in-turn or out-turn curl.',
+    'SPIN — Z / X wind the rotation dial: more spin, more curl.',
     'CALL — keys 1–5: Draw, Guard, Takeout, Freeze, Peel.',
     'DELIVER — Space or the button. Then TAP Space (or mouse) on',
     'the brush beat to sweep: perfect strokes carry the stone',
-    'farther, hold its line, and polish a trail into the ice.',
-    'VENUES — V cycles dawn, lantern night, snowfall, golden dusk.',
-    'Season league, Trophy knockout, 24 drills, 24 badges await.',
+    'farther, hold its line, and polish a lane into the ice —',
+    'later stones run quick and straight through polished lanes,',
+    'and grip and curl on rough traffic patches. Read the map!',
+    'TACTICS — between ends pick a card; the rink plays to it.',
+    'VENUES — V cycles six harbours: dawn to festival fireworks.',
+    'Career divisions, Season, Trophy, 36 drills, Shot Lab,',
+    '36 badges and 24 rival skips await.',
     'RULES — 8 stones each per end. Closest stone scores; every',
     'stone beating their best counts. Hammer throws last and',
     'passes to the team that did not score; blank ends keep it.',

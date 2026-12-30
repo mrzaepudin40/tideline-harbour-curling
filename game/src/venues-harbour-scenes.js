@@ -1,7 +1,8 @@
-// Four harbour venues, one sheet: the same ice dressed for dawn, lantern
-// night, snowfall and golden dusk. Each venue carries its own palette for
-// water, ice, rings, lantern light, crowd scarves and banners, so a match
-// under the lanterns feels nothing like a morning on the frozen harbour.
+// Six harbour venues, one sheet: the same ice dressed for dawn, lantern
+// night, snowfall, golden dusk, the aurora fjord and festival night with
+// fireworks. Each venue carries its own palette for water, ice, rings,
+// lantern light, crowd scarves and banners, so a match under the aurora
+// feels nothing like a morning on the frozen harbour.
 
 export const VENUES = [
   {
@@ -64,6 +65,38 @@ export const VENUES = [
     mistAlpha: 0.11, snow: false, floodlights: true, stars: false,
     crestInk: 'rgba(90,50,60,0.20)', boardShade: -8,
   },
+  {
+    id: 'aurora',
+    name: 'Aurora Fjord',
+    tagline: 'Ribbons of green fire over the fjord ice',
+    waterTop: '#04141f', waterMid: '#07222e', waterBottom: '#030d16',
+    waterStreak: 'rgba(120,255,205,',
+    iceTop: '#8fb4c4', iceMid: '#c2dde4', iceBottom: '#7ba4b6',
+    ringOuter: '#c22e3a', ringInner: '#0a8a7a', ringWhite: '#eefaf4',
+    lanternGlow: 'rgba(140,255,210,', lanternCore: '#d8ffe9',
+    bannerA: '#0a5a4e', bannerB: '#123a5e', bannerText: '#c8ffe4',
+    crowdScarves: ['#50ffb0', '#c22e3a', '#7fd4ff', '#f6ead2', '#c88aff'],
+    crowdCoats: ['#16242e', '#24303e', '#1c2e2a', '#2e2438', '#1a2a34'],
+    mistAlpha: 0.07, snow: false, floodlights: false, stars: true,
+    aurora: true, fireworks: false,
+    crestInk: 'rgba(8,80,70,0.26)', boardShade: -26,
+  },
+  {
+    id: 'festival',
+    name: 'Festival Ice',
+    tagline: 'Fireworks over the harbour, the whole town on the boards',
+    waterTop: '#0a1026', waterMid: '#141a38', waterBottom: '#060a1c',
+    waterStreak: 'rgba(255,190,120,',
+    iceTop: '#a8bcd4', iceMid: '#d4e2ee', iceBottom: '#96aec6',
+    ringOuter: '#d42a3a', ringInner: '#0f7a9e', ringWhite: '#fff6e0',
+    lanternGlow: 'rgba(255,180,80,', lanternCore: '#ffe9b0',
+    bannerA: '#a81a4e', bannerB: '#0a5a7a', bannerText: '#ffe9c4',
+    crowdScarves: ['#ffc440', '#ff5a7a', '#3bd4ff', '#a8ffb0', '#e8b0ff'],
+    crowdCoats: ['#2a2438', '#38242e', '#243038', '#3a2e1e', '#24382e'],
+    mistAlpha: 0.06, snow: false, floodlights: true, stars: true,
+    aurora: false, fireworks: true,
+    crestInk: 'rgba(90,30,70,0.24)', boardShade: -18,
+  },
 ];
 
 export function venueById(id) {
@@ -76,8 +109,13 @@ export function nextVenueId(id) {
 }
 
 export function venueForRound(round) {
-  // Tournament mornings start at dawn; the final is played at lantern night.
-  return ['dawn', 'snowfall', 'lantern', 'lantern'][Math.min(round, 3)];
+  // Tournament mornings start at dawn; the final is festival night,
+  // fireworks over the harbour for the lantern trophy.
+  return ['dawn', 'snowfall', 'festival', 'festival'][Math.min(round, 3)];
+}
+
+export function venueForCareerDivision(division) {
+  return ['dawn', 'snowfall', 'aurora', 'festival'][Math.min(division, 3)];
 }
 
 export function describeVenue(id) {

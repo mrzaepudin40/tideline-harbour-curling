@@ -1,12 +1,15 @@
-// Rendering the harbour sheet in four venues — dawn, lantern night,
-// snowfall, golden dusk: water and moored boats around a boarded rink,
-// crowd in scarves behind the boards, banners and bunting, pebbled ice
-// with skate scratches and frost, painted house rings worn by a season
-// of stones, lantern posts glowing through harbour mist.
+// Rendering the harbour sheet in six venues — dawn, lantern night,
+// snowfall, golden dusk, aurora fjord, festival ice: water and moored
+// boats around a boarded rink, crowd in scarves behind the boards,
+// banners and bunting, pebbled ice with skate scratches and frost,
+// painted house rings worn by a season of stones, lantern posts glowing
+// through harbour mist, and the cinematic atmosphere layer over it all.
 // Each venue's static scene is pre-rendered once; trails draw over it.
 
 import { SHEET, VIEW, worldToScreen, metresToPixelsX, metresToPixelsY, seededRandom } from './rink-geometry.js';
 import { venueById } from './venues-harbour-scenes.js';
+import { drawCinematicAtmosphere } from './cinematic-atmosphere.js';
+import { drawIceWearMap } from './ice-wear-map.js';
 
 const backdrops = new Map();
 
@@ -14,6 +17,8 @@ export function drawHarbourBackdrop(ctx, state) {
   const venue = venueById(state.venue);
   if (!backdrops.has(venue.id)) backdrops.set(venue.id, paintStaticScene(venue));
   ctx.drawImage(backdrops.get(venue.id), 0, 0);
+  drawIceWearMap(ctx, state.wearMap);
+  drawCinematicAtmosphere(ctx, state, venue);
   drawDriftingMist(ctx, state.time, venue);
   drawLanternGlow(ctx, state.time, venue);
   if (venue.snow) drawFallingSnow(ctx, state.time);
@@ -615,20 +620,24 @@ export function drawBrushTrails(ctx, stones) {
       ctx.stroke();
     }
     if (stone.brushTrail && stone.brushTrail.length > 1) {
-      // Wide polished lane, then broom-stroke ticks across it.
-      ctx.strokeStyle = 'rgba(255,255,255,0.34)';
-      ctx.lineWidth = 23;
+      // Wide glossy polished lane, a bright core, then broom-stroke
+      // chevrons angled the way the brushes were travelling.
+      ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+      ctx.lineWidth = 21;
       ctx.beginPath();
       stone.brushTrail.forEach((point, i) => {
         const p = worldToScreen(point.x, point.y);
         if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
       });
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(175,220,235,0.45)';
-      ctx.lineWidth = 13;
+      ctx.strokeStyle = 'rgba(190,232,246,0.42)';
+      ctx.lineWidth = 12;
       ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 3.4;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2.2;
       for (let i = 1; i < stone.brushTrail.length; i += 2) {
         const point = stone.brushTrail[i];
         const prev = stone.brushTrail[i - 1];
@@ -637,11 +646,15 @@ export function drawBrushTrails(ctx, stones) {
         const dx = p.x - q.x;
         const dy = p.y - q.y;
         const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        // Chevron: two strokes meeting ahead of the brush line.
         ctx.beginPath();
-        ctx.moveTo(p.x - nx * 13, p.y - ny * 13);
-        ctx.lineTo(p.x + nx * 13, p.y + ny * 13);
+        ctx.moveTo(p.x - nx * 10 - ux * 5, p.y - ny * 10 - uy * 5);
+        ctx.lineTo(p.x + ux * 4, p.y + uy * 4);
+        ctx.lineTo(p.x + nx * 10 - ux * 5, p.y + ny * 10 - uy * 5);
         ctx.stroke();
       }
     }

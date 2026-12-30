@@ -1,7 +1,8 @@
 // The Tideline Trophy: an eight-rink harbour knockout drawn from a roster
-// of sixteen rival skips, each with a style — the peel-happy ferryman, the
-// draw artist, the blank-end tactician, the port-threader from the outer
-// islands — standing between the Harbour Reds and the lantern trophy.
+// of twenty-four rival skips, each with a style — the peel-happy ferryman,
+// the draw artist, the blank-end tactician, the port-threader from the
+// outer islands, the festival champion who has never missed a freeze —
+// standing between the Harbour Reds and the lantern trophy.
 
 export const RIVAL_SKIPS = [
   { name: 'Marta Vane', rink: 'Saltmarsh', rating: 62, style: 'Draw artist', difficulty: 0, colour: '#7a5ea8' },
@@ -20,6 +21,14 @@ export const RIVAL_SKIPS = [
   { name: 'Elin Sørensen', rink: 'Fjord Steps', rating: 83, style: 'Ice reader', difficulty: 2, colour: '#4a7a8c' },
   { name: 'Marcus Bell', rink: 'Bell Buoy', rating: 87, style: 'Hammer bully', difficulty: 2, colour: '#8c4a3b' },
   { name: 'Yuki Amamiya', rink: 'Outer Islands', rating: 92, style: 'Flawless line caller', difficulty: 2, colour: '#6d5a9e' },
+  { name: 'Bram Kettledrum', rink: 'Drumlin Quay', rating: 63, style: 'Guard-wall builder', difficulty: 0, colour: '#7a6a4a' },
+  { name: 'Odette Marchand', rink: 'Ferry Lights', rating: 67, style: 'Soft-weight whisperer', difficulty: 0, colour: '#9e5a6d' },
+  { name: 'Callum Reyes', rink: 'Tide Tables', rating: 70, style: 'Percentage player', difficulty: 1, colour: '#4a6d5a' },
+  { name: 'Ingrid Halvorsen', rink: 'Aurora Fjord', rating: 75, style: 'Ice-wear reader', difficulty: 1, colour: '#3b8a7a' },
+  { name: 'Tobias Fenn', rink: 'Marsh End', rating: 77, style: 'Steal-or-bust gambler', difficulty: 1, colour: '#6d7a3b' },
+  { name: 'Rosa Delgado', rink: 'Festival Ice', rating: 82, style: 'Crowd-pleasing double hunter', difficulty: 2, colour: '#b85a3b' },
+  { name: 'Henrik Voss', rink: 'Granite Yard', rating: 88, style: 'Two-ply tactician', difficulty: 2, colour: '#3b4a6d' },
+  { name: 'Aiko Tanabe', rink: 'Lantern Premier', rating: 94, style: 'Never missed a freeze', difficulty: 2, colour: '#8a3b6d' },
 ];
 
 export function rivalByName(name) {

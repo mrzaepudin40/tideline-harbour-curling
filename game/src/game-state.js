@@ -1,6 +1,8 @@
-// Central game state: match, mode, venue, aim, ice conditions that change
-// per end, sweeping rhythm, shot chart, and saved progress (tournament,
-// season league, drills, badges, career stats) in localStorage.
+// Central game state: match, mode, venue, aim with rotation dial, ice
+// conditions and the living ice wear map, sweeping rhythm, shot chart,
+// tactics card, play-by-play feed, and saved progress (tournament,
+// season league, career divisions, shot lab, drills, badges) in
+// localStorage.
 
 import { makeTournament } from './tournament-bracket.js';
 import { makeSweepTeam } from './sweeping-brush.js';
@@ -8,6 +10,11 @@ import { makeSweepRhythm } from './sweeping-rhythm.js';
 import { makeShotRecorder } from './replay-and-recap.js';
 import { makeSeason } from './season-league-table.js';
 import { makeShotChart } from './shot-chart-recap.js';
+import { makeCareer } from './career-divisions.js';
+import { makeShotLab } from './shot-lab-designer.js';
+import { makeIceWearMap } from './ice-wear-map.js';
+import { makePlayByPlay } from './play-by-play-feed.js';
+import { tacticCardById } from './tactics-cards.js';
 
 export const ICE_CONDITIONS = [
   { name: 'Fresh pebble', frictionScale: 1.0, note: 'Keen ice, honest curl' },
@@ -22,8 +29,8 @@ export const ICE_CONDITIONS = [
 
 export function makeGameState() {
   return {
-    mode: 'menu',           // menu | exhibition | tournament | season | drills | hotseat | practice
-    phase: 'menu',          // menu | aim | sliding | aiThink | endRecap | matchEnd | bracket | seasonTable | drillResult
+    mode: 'menu',           // menu | exhibition | tournament | season | career | drills | shotlab | hotseat | practice
+    phase: 'menu',          // menu | aim | sliding | aiThink | endRecap | matchEnd | bracket | seasonTable | careerTable | lab | drillResult
     stones: [],
     end: 1,
     totalEnds: 8,
@@ -38,7 +45,7 @@ export function makeGameState() {
     opponentName: 'Tidewater',
     venue: 'dawn',
     handleSet: 'crimson',
-    aim: { angle: 0, speed: 5.3, turn: 1, call: 'draw', targetX: 27, targetY: 0 },
+    aim: { angle: 0, speed: 5.3, turn: 1, spin: 1, call: 'draw', targetX: 27, targetY: 0 },
     sweeping: false,
     sweepTeam: makeSweepTeam(),
     rhythm: makeSweepRhythm(),
@@ -52,6 +59,13 @@ export function makeGameState() {
     replay: null,
     tournament: makeTournament(),
     season: makeSeason(),
+    career: makeCareer(),
+    lab: makeShotLab(),
+    wearMap: makeIceWearMap(),
+    feed: makePlayByPlay(),
+    tactic: tacticCardById('patient-draw'),
+    tacticsChosen: 0,
+    tacticsKept: 0,
     drillIndex: 0,
     drillProgress: {},
     badges: [],
@@ -60,6 +74,7 @@ export function makeGameState() {
     stats: {
       shots: 0, drawsMade: 0, takeoutsMade: 0, endsWon: 0,
       matchesWon: 0, matchesPlayed: 0, bestEnd: 0, perfectSweeps: 0,
+      careerMatches: 0, labSolved: 0, labDesigned: 0, auroraWins: 0,
     },
     settings: { sound: true, prediction: true, speed: 1, shotClock: true },
     ice: ICE_CONDITIONS[0],
@@ -73,14 +88,17 @@ export function makeGameState() {
   };
 }
 
-const SAVE_KEY = 'tideline-harbour-curling-v2';
-const LEGACY_SAVE_KEY = 'tideline-harbour-curling-v1';
+const SAVE_KEY = 'tideline-harbour-curling-v3';
+const LEGACY_SAVE_KEYS = ['tideline-harbour-curling-v2', 'tideline-harbour-curling-v1'];
 
 export function saveProgress(state) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       tournament: state.tournament,
       season: state.season,
+      career: state.career,
+      tacticsKept: state.tacticsKept,
+      tacticsChosen: state.tacticsChosen,
       drillProgress: state.drillProgress,
       badges: state.badges,
       stats: state.stats,
@@ -93,11 +111,15 @@ export function saveProgress(state) {
 
 export function loadProgress(state) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
+    let raw = localStorage.getItem(SAVE_KEY);
+    for (const key of LEGACY_SAVE_KEYS) if (!raw) raw = localStorage.getItem(key);
     if (!raw) return state;
     const saved = JSON.parse(raw);
     if (saved.tournament) state.tournament = saved.tournament;
     if (saved.season) state.season = { ...makeSeason(), ...saved.season };
+    if (saved.career) state.career = { ...makeCareer(), ...saved.career };
+    if (saved.tacticsKept) state.tacticsKept = saved.tacticsKept;
+    if (saved.tacticsChosen) state.tacticsChosen = saved.tacticsChosen;
     if (saved.drillProgress) state.drillProgress = saved.drillProgress;
     if (saved.badges) state.badges = saved.badges;
     if (saved.stats) state.stats = { ...state.stats, ...saved.stats };

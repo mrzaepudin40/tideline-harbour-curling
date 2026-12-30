@@ -3,6 +3,7 @@
 // Sweeping polishes the pebble: less friction, straighter line, longer carry.
 
 import { SHEET, clamp } from './rink-geometry.js';
+import { wearFrictionScaleAt, wearCurlScaleAt } from './ice-wear-map.js';
 
 export const ICE = {
   baseFriction: 0.52,      // m/s^2 deceleration on fresh pebble
@@ -27,13 +28,16 @@ export function makeStone(team, number) {
   };
 }
 
-export function deliverStone(stone, aimAngle, speed, turn) {
+// spinScale is the skip's rotation dial: 0.5 for a lazy turn that barely
+// bends, 1.5 for a wound-up stone that curls around anything.
+export function deliverStone(stone, aimAngle, speed, turn, spinScale = 1) {
   stone.x = SHEET.hackX;
   stone.y = 0;
   stone.vx = Math.cos(aimAngle) * speed;
   stone.vy = Math.sin(aimAngle) * speed;
   stone.turn = turn;
-  stone.spin = turn * 1.9;
+  stone.spinScale = clamp(spinScale, 0.4, 1.6);
+  stone.spin = turn * 1.9 * stone.spinScale;
   stone.moving = true;
   stone.delivered = true;
   stone.removed = false;
@@ -53,10 +57,16 @@ export function stepStoneOnIce(stone, dt, ice, sweeping) {
     return;
   }
   const wear = ice ? ice.frictionScale : 1;
-  const friction = (ICE.baseFriction + (ICE.sweptFriction - ICE.baseFriction) * sweeping) * wear;
+  // The ice wear map: polished lanes run quick and straight, rough
+  // traffic patches grip and bite — later stones play through both.
+  const wearMap = ice ? ice.wearMap : null;
+  const friction = (ICE.baseFriction + (ICE.sweptFriction - ICE.baseFriction) * sweeping)
+    * wear * wearFrictionScaleAt(wearMap, stone.x, stone.y);
   // Curl grows as the stone slows: lateral acceleration ~ turn / speed, capped.
+  // The rotation dial and the wear map bend it further or hold it straighter.
   const curlDamp = 1 - 0.58 * sweeping; // sweeping visibly straightens the line
-  const lateral = stone.turn * ICE.curlStrength * clamp(1.7 / (speed + 0.45), 0.06, 2.2) * curlDamp;
+  const lateral = stone.turn * ICE.curlStrength * clamp(1.7 / (speed + 0.45), 0.06, 2.2)
+    * curlDamp * (stone.spinScale || 1) * wearCurlScaleAt(wearMap, stone.x, stone.y);
   const ux = stone.vx / speed;
   const uy = stone.vy / speed;
   // Perpendicular to travel; turn +1 curls toward +y late in the slide.
@@ -91,7 +101,7 @@ export function describeWeight(speed) {
 export function simulateDelivery(stones, delivery, ice, collide) {
   const clones = stones.filter((s) => !s.removed).map((s) => ({ ...s, trail: [], brushTrail: [] }));
   const thrown = makeStone(delivery.team, 99);
-  deliverStone(thrown, delivery.angle, delivery.speed, delivery.turn);
+  deliverStone(thrown, delivery.angle, delivery.speed, delivery.turn, delivery.spin || 1);
   clones.push(thrown);
   const path = [{ x: thrown.x, y: thrown.y }];
   const dt = 1 / 90;

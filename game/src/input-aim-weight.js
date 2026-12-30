@@ -28,7 +28,9 @@ export function attachInput(canvas, state, handlers) {
       return;
     }
     if (state.phase === 'sliding') handlers.onSweepStart();
-    else if (state.phase === 'aim') handlers.onAimMove(screenToWorld(point.x, point.y), point);
+    else if (state.phase === 'lab' && handlers.onSheetClick) {
+      handlers.onSheetClick(screenToWorld(point.x, point.y), point);
+    } else if (state.phase === 'aim') handlers.onAimMove(screenToWorld(point.x, point.y), point);
   });
 
   window.addEventListener('mouseup', () => handlers.onSweepEnd());
@@ -49,6 +51,8 @@ export function attachInput(canvas, state, handlers) {
     else if (key === 'enter') handlers.onDeliver();
     else if (key === 'q') handlers.onTurn(1);
     else if (key === 'e') handlers.onTurn(-1);
+    else if (key === 'z' && handlers.onSpin) handlers.onSpin(-0.1);
+    else if (key === 'x' && handlers.onSpin) handlers.onSpin(0.1);
     else if (key >= '1' && key <= '5') handlers.onCallIndex(Number(key) - 1);
     else if (key === 'arrowleft' || key === 'a') handlers.onAimNudge(-1);
     else if (key === 'arrowright' || key === 'd') handlers.onAimNudge(1);

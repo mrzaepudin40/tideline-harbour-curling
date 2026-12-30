@@ -8,6 +8,7 @@ import { simulateDelivery, speedForDistance } from './ice-physics-curl.js';
 import { collideStones } from './stone-collisions.js';
 import { scoreEnd } from './match-rules-scoring.js';
 import { endPlanForSkip } from './commentary-ticker.js';
+import { tacticCallBias } from './tactics-cards.js';
 
 export { endPlanForSkip };
 
@@ -138,17 +139,52 @@ export function candidateDeliveries(stones, team, ice) {
   return candidates;
 }
 
+// Two-ply lookahead for the championship tier: after our candidate, the
+// opponent gets their best reply — a championship skip prices that reply
+// in before choosing, so a draw that leaves an easy double never wins.
+export function twoPlyLookaheadValue(stonesAfter, team, ice, context) {
+  const opponent = 1 - team;
+  const replies = candidateDeliveries(stonesAfter, opponent, ice)
+    .filter((reply) => reply.call !== 'guard' || Math.abs(reply.angle) < 0.05)
+    .slice(0, 44);
+  let bestReply = -Infinity;
+  for (const reply of replies) {
+    const sim = simulateDelivery(stonesAfter, reply, ice, (list) => collideStones(list));
+    const replyValue = evaluatePosition(sim.stones, opponent, context);
+    if (replyValue > bestReply) bestReply = replyValue;
+  }
+  return bestReply === -Infinity ? 0 : bestReply;
+}
+
+export function championshipLookaheadActive(difficulty, context) {
+  return Boolean(difficulty >= 2 && context
+    && (context.stonesLeft <= 4 || context.lastStoneOfEnd));
+}
+
 // Choose the delivery: simulate every candidate, keep the best resulting
 // position, then add execution error scaled by difficulty (club skips miss).
+// The tactics card bends call values; championship skips look two plies
+// deep over the last four stones of the end.
 export function chooseAiDelivery(stones, team, ice, difficulty, context, rng) {
   const candidates = candidateDeliveries(stones, team, ice);
-  let best = null;
+  const scored = [];
   for (const candidate of candidates) {
     const sim = simulateDelivery(stones, candidate, ice, (list) => collideStones(list));
     const value = evaluatePosition(sim.stones, team, context)
-      + (candidate.call === 'guard' ? 0.12 : 0);
-    if (!best || value > best.value) best = { ...candidate, value };
+      + (candidate.call === 'guard' ? 0.12 : 0)
+      + tacticCallBias(context ? context.tacticCard : null, candidate.call) * 0.55;
+    scored.push({ ...candidate, value, stonesAfter: sim.stones });
   }
+  scored.sort((a, b) => b.value - a.value);
+  let best = scored[0];
+  if (championshipLookaheadActive(difficulty, context)) {
+    for (const candidate of scored.slice(0, 8)) {
+      const replyValue = twoPlyLookaheadValue(candidate.stonesAfter, team, ice, context);
+      candidate.value -= replyValue * 0.42;
+      if (candidate.value > best.value) best = candidate;
+    }
+  }
+  delete best.stonesAfter;
   const errorScale = [0.011, 0.006, 0.0028][difficulty] ?? 0.006;
   const weightError = [0.085, 0.05, 0.026][difficulty] ?? 0.05;
   best.angle += (rng() * 2 - 1) * errorScale;

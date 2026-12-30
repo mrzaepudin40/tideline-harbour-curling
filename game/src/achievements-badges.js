@@ -1,6 +1,7 @@
-// Twenty-four harbour badges: a career on the ice, from first stone to
-// season champion. Badges read the career stats and progress the game
-// already keeps, so they unlock the moment the feat happens.
+// Thirty-six harbour badges: a career on the ice, from first stone to
+// Lantern Premier champion, shot-lab puzzle solver and tactics master.
+// Badges read the career stats and progress the game already keeps, so
+// they unlock the moment the feat happens.
 
 export const BADGES = [
   { id: 'first-stone', name: 'First Stone', icon: '🥌', hint: 'Deliver your first stone', test: (s) => s.stats.shots >= 1 },
@@ -27,6 +28,18 @@ export const BADGES = [
   { id: 'season-win', name: 'League Points', icon: '📋', hint: 'Win a season league match', test: (s) => s.season.playerResults.includes('W') },
   { id: 'season-playoff', name: 'Playoff Rink', icon: '🎟️', hint: 'Reach the season semi-final', test: (s) => s.season.round >= 7 && !s.season.eliminated },
   { id: 'season-champion', name: 'Season Champions', icon: '👑', hint: 'Win the Tideline Season', test: (s) => s.season.champion },
+  { id: 'lanterns-108', name: 'Every Lantern Lit', icon: '🎆', hint: 'Earn all 108 drill lanterns', test: (s) => lanternCount(s) >= 108 },
+  { id: 'five-hundred', name: 'Five Hundred Stones', icon: '🪨', hint: 'Deliver 500 stones', test: (s) => s.stats.shots >= 500 },
+  { id: 'twenty-wins', name: 'Harbour Legend', icon: '🌟', hint: 'Win 20 matches', test: (s) => s.stats.matchesWon >= 20 },
+  { id: 'career-start', name: 'Career Skip', icon: '🧭', hint: 'Play a career division match', test: (s) => (s.stats.careerMatches || 0) >= 1 },
+  { id: 'promoted', name: 'Going Up', icon: '⬆️', hint: 'Win promotion in the career ladder', test: (s) => Boolean(s.career && s.career.promotions >= 1) },
+  { id: 'premier', name: 'Lantern Premier', icon: '🏟️', hint: 'Reach the Lantern Premier division', test: (s) => Boolean(s.career && s.career.division >= 3) },
+  { id: 'premier-champion', name: 'Premier Champions', icon: '👑', hint: 'Win the Lantern Premier', test: (s) => Boolean(s.career && s.career.titles >= 1) },
+  { id: 'rivalry', name: 'Rivalry Settled', icon: '⚔️', hint: 'Beat your career rival three times', test: (s) => Boolean(s.career && s.career.rivalry.wins >= 3) },
+  { id: 'lab-solver', name: 'Shot Lab Solver', icon: '🧪', hint: 'Solve a Shot Lab puzzle', test: (s) => (s.stats.labSolved || 0) >= 1 },
+  { id: 'lab-architect', name: 'Lab Architect', icon: '📐', hint: 'Design a position of 8+ stones', test: (s) => (s.stats.labDesigned || 0) >= 8 },
+  { id: 'tactician', name: 'Tactician', icon: '🃏', hint: 'Keep 5 tactics-card promises', test: (s) => (s.tacticsKept || 0) >= 5 },
+  { id: 'aurora-winner', name: 'Under the Ribbons', icon: '🌌', hint: 'Win a match at Aurora Fjord', test: (s) => (s.stats.auroraWins || 0) >= 1 },
 ];
 
 function lanternCount(state) {

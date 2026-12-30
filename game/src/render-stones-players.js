@@ -6,7 +6,7 @@ import { SHEET, worldToScreen, seededRandom } from './rink-geometry.js';
 import { TEAMS } from './match-rules-scoring.js';
 import { teamColoursWithHandles } from './stone-handle-sets.js';
 
-export const STONE_PIXELS = 16;
+export const STONE_PIXELS = 18;
 
 export function drawStone(ctx, stone, options = {}) {
   const p = worldToScreen(stone.x, stone.y);
@@ -85,12 +85,29 @@ export function drawStone(ctx, stone, options = {}) {
   ctx.textAlign = 'center';
   ctx.fillText(String(stone.number), p.x, p.y + STONE_PIXELS - 2.5);
   if (options.shotRock) {
-    const pulse = 3 + Math.sin(options.time * 4) * 1.6;
-    ctx.strokeStyle = 'rgba(255,196,64,0.95)';
-    ctx.lineWidth = 3;
+    // Shot rock wears its team colour as a glowing halo, gold ring
+    // pulsing outside it — unmissable even at thumbnail size.
+    const pulse = 2.4 + Math.sin(options.time * 4) * 1.4;
+    const halo = ctx.createRadialGradient(p.x, p.y, STONE_PIXELS, p.x, p.y, STONE_PIXELS + 12 + pulse);
+    halo.addColorStop(0, `${team.colour}88`);
+    halo.addColorStop(0.55, `${team.colour}33`);
+    halo.addColorStop(1, `${team.colour}00`);
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, STONE_PIXELS + 12 + pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,196,64,0.98)';
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
     ctx.arc(p.x, p.y, STONE_PIXELS + 4 + pulse, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.font = '700 11px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3.4;
+    ctx.strokeStyle = 'rgba(10,30,40,0.85)';
+    ctx.strokeText('★ SHOT', p.x - 30, p.y - STONE_PIXELS - 8);
+    ctx.fillStyle = '#ffc440';
+    ctx.fillText('★ SHOT', p.x - 30, p.y - STONE_PIXELS - 8);
   } else if (options.counting) {
     ctx.fillStyle = '#ffc440';
     ctx.beginPath();

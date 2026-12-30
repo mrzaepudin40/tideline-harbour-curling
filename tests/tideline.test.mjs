@@ -1,5 +1,7 @@
 // Tideline tests: physics, scoring, rules, AI skip, drills, tournament,
-// venues, season league, badges, sweeping rhythm, shot chart, commentary.
+// venues, season league, badges, sweeping rhythm, shot chart, commentary,
+// career divisions, shot lab, ice wear map, tactics cards, play-by-play,
+// match report, spin dial and two-ply championship lookahead.
 // Run with: node tests/tideline.test.mjs
 import assert from 'node:assert';
 import { SHEET, seededRandom } from '../game/src/rink-geometry.js';
@@ -20,6 +22,25 @@ import { makeSweepRhythm, registerBrushStroke, rhythmEffortCeiling } from '../ga
 import { makeShotChart, recordChartStone, weightLineFeedback } from '../game/src/shot-chart-recap.js';
 import { endPlanForSkip, commentaryForPosition } from '../game/src/commentary-ticker.js';
 import { ICE_CONDITIONS, makeGameState } from '../game/src/game-state.js';
+import {
+  makeCareer, careerOpponent, recordCareerMatch, CAREER_DIVISIONS,
+} from '../game/src/career-divisions.js';
+import {
+  makeShotLab, labAddStone, labLoadPreset, encodeShotLab, decodeShotLab,
+  gradeLabThrow, labPresetPositions,
+} from '../game/src/shot-lab-designer.js';
+import {
+  makeIceWearMap, polishLaneWithBrushes, roughenIceWithTraffic,
+  wearFrictionScaleAt, wearCurlScaleAt, decayWearForNewEnd,
+} from '../game/src/ice-wear-map.js';
+import {
+  TACTICS_CARDS, tacticsOfferForEnd, tacticCallBias, tacticPromiseKept, tacticCardById,
+} from '../game/src/tactics-cards.js';
+import {
+  makePlayByPlay, recordPlay, playByPlayLines, commentaryLineForStone, commentaryLineForEnd,
+} from '../game/src/play-by-play-feed.js';
+import { buildMatchReport, turningPointEnd, shotPercentagesByCall } from '../game/src/match-report-card.js';
+import { championshipLookaheadActive, twoPlyLookaheadValue } from '../game/src/ai-skip-strategy.js';
 
 let passed = 0;
 function check(name, fn) {
@@ -107,8 +128,8 @@ check('drills grade a button draw at three lanterns', () => {
   const thrown = placed(0, SHEET.teeX - 0.15, 0.1);
   const grade = gradeDrillShot(drill, [thrown], thrown);
   assert.equal(grade.lanterns, 3);
-  assert.equal(DRILLS.length, 24);
-  assert.equal(new Set(DRILLS.map((d) => d.id)).size, 24);
+  assert.equal(DRILLS.length, 36);
+  assert.equal(new Set(DRILLS.map((d) => d.id)).size, 36);
 });
 
 check('tournament advances QF to SF to final to trophy', () => {
@@ -129,9 +150,9 @@ check('delivery from the hack crosses the far hog line at draw weight', () => {
   assert.ok(stone.moving);
 });
 
-check('sixteen rival skips with styles and ratings', () => {
-  assert.equal(RIVAL_SKIPS.length, 16);
-  assert.equal(new Set(RIVAL_SKIPS.map((r) => r.name)).size, 16);
+check('twenty-four rival skips with styles and ratings', () => {
+  assert.equal(RIVAL_SKIPS.length, 24);
+  assert.equal(new Set(RIVAL_SKIPS.map((r) => r.name)).size, 24);
   for (const rival of RIVAL_SKIPS) {
     assert.ok(rival.rating >= 60 && rival.rating <= 95);
     assert.ok(rival.style.length > 3 && rival.rink.length > 2);
@@ -139,12 +160,14 @@ check('sixteen rival skips with styles and ratings', () => {
   assert.ok(exhibitionOpponent(2, 0).difficulty === 2);
 });
 
-check('four venues cycle and dress the tournament rounds', () => {
-  assert.equal(VENUES.length, 4);
+check('six venues cycle and dress the tournament rounds', () => {
+  assert.equal(VENUES.length, 6);
   assert.equal(nextVenueId('dawn'), 'lantern');
-  assert.equal(nextVenueId('dusk'), 'dawn');
+  assert.equal(nextVenueId('festival'), 'dawn');
   assert.equal(venueById('snowfall').snow, true);
-  assert.equal(venueForRound(2), 'lantern');
+  assert.equal(venueById('aurora').aurora, true);
+  assert.equal(venueById('festival').fireworks, true);
+  assert.equal(venueForRound(2), 'festival');
   for (const venue of VENUES) assert.ok(venue.crowdScarves.length >= 5);
 });
 
@@ -185,8 +208,8 @@ check('season table moves as rounds are recorded', () => {
   assert.equal(season.round, 2);
 });
 
-check('twenty-four badges evaluate against career state', () => {
-  assert.equal(BADGES.length, 24);
+check('thirty-six badges evaluate against career state', () => {
+  assert.equal(BADGES.length, 36);
   const state = makeGameState();
   state.stats.shots = 60;
   state.stats.drawsMade = 3;
@@ -195,7 +218,7 @@ check('twenty-four badges evaluate against career state', () => {
   assert.ok(newly.some((b) => b.id === 'first-stone'));
   assert.ok(newly.some((b) => b.id === 'perfect-sweep'));
   assert.equal(evaluateBadges(state).length, 0);
-  assert.equal(badgeProgress(state).total, 24);
+  assert.equal(badgeProgress(state).total, 36);
 });
 
 check('sweeping rhythm rewards on-beat strokes', () => {
@@ -248,6 +271,149 @@ check('AI candidate search is deeper than v1', () => {
   stones.forEach((stone, i) => { stone.id = `${stone.team}-${i + 1}`; });
   assert.ok(candidateDeliveries(stones, 1, ice).length >= 70,
     `candidates=${candidateDeliveries(stones, 1, ice).length}`);
+});
+
+check('spin dial bends the stone harder or lazier', () => {
+  const speed = speedForDistance(SHEET.teeX, ice);
+  const lazy = simulateDelivery([], { team: 0, angle: 0, speed, turn: 1, spin: 0.5 }, ice, collide);
+  const wound = simulateDelivery([], { team: 0, angle: 0, speed, turn: 1, spin: 1.5 }, ice, collide);
+  assert.ok(wound.thrown.y > lazy.thrown.y + 0.5, `${wound.thrown.y} vs ${lazy.thrown.y}`);
+});
+
+check('ice wear map: polished lanes run quick, rough patches grip', () => {
+  const wear = makeIceWearMap();
+  for (let i = 0; i < 12; i++) polishLaneWithBrushes(wear, 24, -0.8, 1);
+  for (let i = 0; i < 12; i++) roughenIceWithTraffic(wear, 24, 0.9, 2);
+  assert.ok(wearFrictionScaleAt(wear, 24, -0.8) < 0.95, 'polished = less friction');
+  assert.ok(wearFrictionScaleAt(wear, 24, 0.9) > 1.03, 'rough = more friction');
+  assert.ok(wearCurlScaleAt(wear, 24, -0.8) < 1, 'polished = straighter');
+  assert.ok(wearCurlScaleAt(wear, 24, 0.9) > 1, 'rough = more curl');
+  const before = wearFrictionScaleAt(wear, 24, -0.8);
+  decayWearForNewEnd(wear);
+  assert.ok(wearFrictionScaleAt(wear, 24, -0.8) > before, 're-pebbling fades the lane');
+  // And the physics actually reads it: a stone through the lane carries.
+  const laneWear = makeIceWearMap();
+  for (let x = 4; x < 28; x += 0.5) {
+    for (let i = 0; i < 8; i++) polishLaneWithBrushes(laneWear, x, 0.6, 1);
+  }
+  const speed = speedForDistance(SHEET.teeX, ice);
+  const plain = simulateDelivery([], { team: 0, angle: 0.01, speed, turn: 1 }, ice, collide);
+  const laned = simulateDelivery([], { team: 0, angle: 0.01, speed, turn: 1 },
+    { frictionScale: 1, wearMap: laneWear }, collide);
+  assert.ok(laned.thrown.x > plain.thrown.x + 0.4, `${laned.thrown.x} vs ${plain.thrown.x}`);
+});
+
+check('career divisions promote, relegate and remember the rivalry', () => {
+  assert.equal(CAREER_DIVISIONS.length, 4);
+  const career = makeCareer();
+  assert.ok(careerOpponent(career).rating <= 72, 'harbour league band');
+  let verdict = '';
+  for (let match = 0; match < 8; match++) {
+    verdict = recordCareerMatch(career, true, 6, 3, career.rivalry.name);
+  }
+  assert.equal(career.division, 1);
+  assert.equal(career.promotions, 1);
+  assert.equal(career.rivalry.wins, 8);
+  assert.ok(verdict.includes('Promoted'));
+  assert.equal(career.season, 2);
+  for (let match = 0; match < 8; match++) {
+    verdict = recordCareerMatch(career, false, 2, 7, 'Someone Else');
+  }
+  assert.equal(career.division, 0);
+  assert.equal(career.relegations, 1);
+});
+
+check('shot lab encodes, decodes and grades a designed position', () => {
+  const lab = makeShotLab();
+  labLoadPreset(lab, 1);
+  assert.equal(labPresetPositions().length, 6);
+  const code = encodeShotLab(lab);
+  assert.ok(code.startsWith('TL3-'));
+  const rebuilt = decodeShotLab(code);
+  assert.equal(rebuilt.stones.length, lab.stones.length);
+  rebuilt.stones.forEach((stone, i) => {
+    assert.equal(stone.team, lab.stones[i].team);
+    assert.ok(Math.abs(stone.x - lab.stones[i].x) < 0.06);
+    assert.ok(Math.abs(stone.y - lab.stones[i].y) < 0.06);
+  });
+  const custom = makeShotLab();
+  labAddStone(custom, 1, SHEET.teeX - 0.3, 0.2);
+  labAddStone(custom, 1, SHEET.teeX - 0.3, 0.2); // clash refused
+  assert.equal(custom.stones.length, 1);
+  assert.equal(gradeLabThrow(0, 0.3, false).grade, 'solved');
+  assert.equal(gradeLabThrow(1, 1.2, false).grade, 'house');
+  assert.equal(gradeLabThrow(-1, 9, true).grade, 'gone');
+});
+
+check('tactics cards offer three, bias calls and keep promises', () => {
+  assert.equal(TACTICS_CARDS.length, 6);
+  const offer = tacticsOfferForEnd(3);
+  assert.equal(offer.length, 3);
+  assert.equal(new Set(offer.map((c) => c.id)).size, 3);
+  assert.ok(tacticCallBias(tacticCardById('aggressive-peel'), 'peel') > 1);
+  assert.ok(tacticCallBias(tacticCardById('patient-draw'), 'peel') < 0);
+  assert.equal(tacticPromiseKept(tacticCardById('blank-bank'),
+    { team: -1, points: 0 }, 0, 0), true);
+  assert.equal(tacticPromiseKept(tacticCardById('hammer-hunt'),
+    { team: 0, points: 2 }, 0, 0), false);
+  assert.equal(tacticPromiseKept(tacticCardById('steal-pressure'),
+    { team: 0, points: 1 }, 0, 1), true);
+});
+
+check('play-by-play feed calls stones and ends in harbour voice', () => {
+  const feed = makePlayByPlay();
+  const thrown = placed(0, SHEET.teeX - 0.1, 0.05);
+  thrown.id = '0-8';
+  const line = commentaryLineForStone(feed, {
+    team: 0, number: 8, call: 'draw', thrown,
+    counting: { team: 0, points: 1, shotStone: thrown },
+    end: 6, totalEnds: 8, score: [4, 3], hammer: 0, opponentName: 'Aiko Tanabe',
+  });
+  assert.ok(line.includes('BUTTON'));
+  recordPlay(feed, line);
+  recordPlay(feed, commentaryLineForEnd({ team: 0, points: 2 }, 6, [6, 3], 1), 'end');
+  const lines = playByPlayLines(feed, 2);
+  assert.equal(lines.length, 2);
+  assert.ok(lines[1].includes('deuce'));
+});
+
+check('match report reads percentages and the turning point', () => {
+  const state = makeGameState();
+  state.score = [7, 4];
+  state.opponentName = 'Aiko Tanabe';
+  state.endScores = [[1, 0], [0, 2], [3, 0], [0, 1], [2, 0], [0, 1], [1, 0], [0, 0]];
+  state.tacticsKept = 3;
+  state.tacticsChosen = 5;
+  const chart = makeShotChart();
+  const draw = placed(0, SHEET.teeX - 0.2, 0.1);
+  recordChartStone(chart, draw, 'draw');
+  const heavy = placed(0, SHEET.teeX + 2.6, 0.4);
+  recordChartStone(chart, heavy, 'draw');
+  state.chart = chart;
+  const report = buildMatchReport(state);
+  assert.ok(report.lines[0].includes('7 — 4'));
+  assert.equal(report.overallPercent, 50);
+  assert.equal(turningPointEnd(state.endScores).end, 3);
+  assert.equal(shotPercentagesByCall(chart)[0].call, 'draw');
+});
+
+check('championship AI looks two plies deep on the last stones', () => {
+  assert.equal(championshipLookaheadActive(2, { stonesLeft: 3 }), true);
+  assert.equal(championshipLookaheadActive(2, { stonesLeft: 9 }), false);
+  assert.equal(championshipLookaheadActive(1, { stonesLeft: 3 }), false);
+  const stones = [
+    placed(0, SHEET.teeX - 0.3, 0.1),
+    placed(1, SHEET.farHogX + 2.0, -0.4),
+    placed(0, SHEET.teeX + 0.7, 0.6),
+  ];
+  stones.forEach((stone, i) => { stone.id = `${stone.team}-${i + 1}`; });
+  const started = Date.now();
+  const delivery = chooseAiDelivery(stones, 1, ice, 2,
+    { stonesLeft: 3, hasHammer: true, plan: 'blank-or-deuce' }, seededRandom(7));
+  assert.ok(delivery.speed > 4.5 && delivery.speed < 9.4);
+  assert.ok(Date.now() - started < 4000, `lookahead took ${Date.now() - started}ms`);
+  const reply = twoPlyLookaheadValue(stones, 1, ice, { stonesLeft: 2 });
+  assert.ok(Number.isFinite(reply));
 });
 
 console.log(`\n${passed} tests passed`);

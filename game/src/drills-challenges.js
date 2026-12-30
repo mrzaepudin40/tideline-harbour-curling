@@ -1,7 +1,8 @@
-// Twenty-four harbour drills: one called shot each, scored by where the
-// stone finishes. Earn up to three lanterns per drill (72 in all); the set
-// teaches draw weight, guard placement, the freeze, the raise, the double
-// takeout, the port, the chip and the last-stone deuce.
+// Thirty-six harbour drills: one called shot each, scored by where the
+// stone finishes. Earn up to three lanterns per drill (108 in all); the
+// set teaches draw weight, guard placement, the freeze, the raise, the
+// double takeout, the port, the chip, the last-stone deuce — and the
+// championship shelf: the in-off, the nose hit, the festival final.
 
 import { SHEET, distanceToTee } from './rink-geometry.js';
 
@@ -32,6 +33,18 @@ export const DRILLS = [
   { id: 'blank', name: 'Blank the End', call: 'peel', setup: [stoneAt(1, SHEET.teeX - 0.2, 0.15)], target: 'Clear the house, keep the hammer', par: 2.3 },
   { id: 'steal', name: 'Steal One', call: 'draw', setup: [stoneAt(1, SHEET.farHogX + 1.9, 0.5), stoneAt(1, SHEET.teeX + 0.8, -0.6)], target: 'Bury shot rock without the hammer', par: 0.9 },
   { id: 'championship', name: 'Championship Stone', call: 'draw', setup: [stoneAt(1, SHEET.farHogX + 1.8, -0.55), stoneAt(1, SHEET.teeX - 0.55, 0.5), stoneAt(0, SHEET.teeX + 0.95, 0.85)], target: 'Last stone, for the trophy: sit shot', par: 0.75 },
+  { id: 'in-off', name: 'The In-Off', call: 'takeout', setup: [stoneAt(0, SHEET.teeX - 1.5, 0.9), stoneAt(1, SHEET.teeX - 0.3, 0.1)], target: 'Wick off your own stone into shot', par: 1.5 },
+  { id: 'nose-hit', name: 'Nose Hit', call: 'takeout', setup: [stoneAt(1, SHEET.teeX - 0.45, 0.35), stoneAt(0, SHEET.teeX + 0.55, -0.45)], target: 'Dead nose: remove it, shooter stays', par: 1.4 },
+  { id: 'long-guard', name: 'Long Guard', call: 'guard', setup: [stoneAt(0, SHEET.teeX - 0.5, -0.3)], target: 'Guard high, just past the hog line', par: 1.5 },
+  { id: 'draw-to-lid', name: 'Draw to the Lid', call: 'draw', setup: [stoneAt(1, SHEET.teeX - 1.3, 0.9), stoneAt(1, SHEET.teeX - 1.3, -0.9)], target: 'Split them and sit on the button', par: 0.65 },
+  { id: 'corner-freeze', name: 'Corner Freeze', call: 'freeze', setup: [stoneAt(1, SHEET.teeX - 0.85, 0.95)], target: 'Freeze on the corner counter', par: 1.1 },
+  { id: 'triple-threat', name: 'Triple Threat', call: 'takeout', setup: [stoneAt(1, SHEET.teeX - 0.7, 0.5), stoneAt(1, SHEET.teeX + 0.1, -0.35), stoneAt(1, SHEET.teeX + 0.85, 0.55)], target: 'Clear the cluster, any way you can', par: 2.6 },
+  { id: 'back-button', name: 'Back of the Button', call: 'draw', setup: [stoneAt(1, SHEET.teeX - 0.4, 0)], target: 'Draw past shot rock to the back four', par: 1.05 },
+  { id: 'guard-the-port', name: 'Guard the Port', call: 'guard', setup: [stoneAt(0, SHEET.farHogX + 1.9, 0.95), stoneAt(0, SHEET.teeX - 0.35, 0.2)], target: 'Close the port with the second guard', par: 1.25 },
+  { id: 'raise-double', name: 'Raise the Double', call: 'takeout', setup: [stoneAt(0, SHEET.farHogX + 2.3, 0), stoneAt(1, SHEET.teeX - 0.6, 0.4), stoneAt(1, SHEET.teeX + 0.3, -0.4)], target: 'Drive the guard through both counters', par: 2.4 },
+  { id: 'steal-two', name: 'Steal Two', call: 'draw', setup: [stoneAt(0, SHEET.teeX + 0.7, 0.7), stoneAt(1, SHEET.farHogX + 1.9, -0.6)], target: 'Second counter, steal the deuce', par: 0.9 },
+  { id: 'aurora-draw', name: 'Aurora Draw', call: 'draw', setup: [stoneAt(1, SHEET.farHogX + 1.85, 0.45), stoneAt(1, SHEET.teeX - 0.9, -0.65)], target: 'Curl under the ribbons, sit shot', par: 0.85 },
+  { id: 'festival-final', name: 'Festival Final', call: 'draw', setup: [stoneAt(1, SHEET.farHogX + 1.8, -0.7), stoneAt(1, SHEET.teeX - 0.5, 0.45), stoneAt(0, SHEET.teeX + 0.9, -0.85), stoneAt(1, SHEET.teeX + 0.45, 0.75)], target: 'Fireworks stone: sit shot for the title', par: 0.7 },
 ];
 
 export function gradeDrillShot(drill, stones, thrown) {
